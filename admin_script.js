@@ -6,6 +6,11 @@ import {
 } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-app.js";
 
 import {
+    getAuth,
+    onAuthStateChanged
+} from "https://www.gstatic.com/firebasejs/10.8.0/firebase-auth.js";
+
+import {
     getFirestore,
     collection,
     addDoc,
@@ -15,6 +20,8 @@ import {
     updateDoc,
     onSnapshot
 } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
+
+// ================= FIREBASE CONFIG =================
 
 const firebaseConfig = {
     apiKey: "AIzaSyAOMkMWyCqif3gjBtDA1R0pvxJ7p6jMNEQ",
@@ -26,13 +33,14 @@ const firebaseConfig = {
     measurementId: "G-K8N8V7KR54"
 };
 
-// Reuse Firebase app if already initialized
 const app = getApps().length ? getApp() : initializeApp(firebaseConfig);
+const auth = getAuth(app);
 const db = getFirestore(app);
 
 document.addEventListener('DOMContentLoaded', () => {
 
     // ================= DATA STATE =================
+
     let productsData = [];
     let salesData = [];
     let filteredReportSales = [];
@@ -104,8 +112,11 @@ document.addEventListener('DOMContentLoaded', () => {
 
         if (!toast) return;
 
-        document.getElementById('toastTitle').innerText = title;
-        document.getElementById('toastMsg').innerText = msg;
+        const titleElement = document.getElementById('toastTitle');
+        const msgElement = document.getElementById('toastMsg');
+
+        if (titleElement) titleElement.innerText = title;
+        if (msgElement) msgElement.innerText = msg;
 
         toast.classList.add('show');
 
@@ -143,7 +154,6 @@ document.addEventListener('DOMContentLoaded', () => {
 
     function getSaleDateKey(sale) {
         const date = getSaleDate(sale);
-
         return date ? getLocalDateKey(date) : null;
     }
 
@@ -156,7 +166,6 @@ document.addEventListener('DOMContentLoaded', () => {
     if (menuToggle && sidebar && sidebarOverlay) {
         menuToggle.addEventListener('click', (e) => {
             e.preventDefault();
-
             sidebar.classList.add('mobile-open');
             sidebarOverlay.classList.add('active');
         });
@@ -198,7 +207,6 @@ document.addEventListener('DOMContentLoaded', () => {
     navItems.forEach(item => {
         item.addEventListener('click', (e) => {
             e.preventDefault();
-
             openPage(item.getAttribute('data-target'));
         });
     });
@@ -217,9 +225,15 @@ document.addEventListener('DOMContentLoaded', () => {
             renderProducts();
             renderDashboardAlerts();
 
+            console.log("Products loaded:", productsData.length);
+
         } catch (error) {
             console.error("Error fetching products:", error);
-            showToast('Error', 'Unable to load products.');
+
+            showToast(
+                'Error',
+                'Unable to load products. Check Firebase permissions.'
+            );
         }
     }
 
@@ -258,7 +272,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
             tbody.innerHTML += `
                 <tr>
-                    <td><strong>${p.name}</strong></td>
+                    <td><strong>${p.name || ''}</strong></td>
                     <td>${p.category || ''}</td>
                     <td>${skuDisplay}</td>
                     <td>₱${priceValue.toFixed(2)}</td>
@@ -275,7 +289,7 @@ document.addEventListener('DOMContentLoaded', () => {
                         <button
                             class="btn-secondary"
                             style="padding:5px 10px; font-size:11px; color:red;"
-                            onclick='promptDeleteProduct("${p.id}", ${JSON.stringify(p.name)})'>
+                            onclick='promptDeleteProduct("${p.id}", ${JSON.stringify(p.name || '')})'>
                             Delete
                         </button>
                     </td>
@@ -321,7 +335,6 @@ document.addEventListener('DOMContentLoaded', () => {
 
         lowStockProducts.forEach(p => {
             const currentStock = Number(p.stock) || 0;
-
             const badgeClass = currentStock <= 5 ? 'danger' : 'warning';
 
             const stockText = currentStock === 0
@@ -332,7 +345,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 <div class="alert-item"
                     style="display:flex; justify-content:space-between; margin-bottom:10px; font-size:13px;">
 
-                    <span>${p.name}</span>
+                    <span>${p.name || ''}</span>
 
                     <span class="badge ${badgeClass}">
                         ${stockText}
@@ -342,7 +355,7 @@ document.addEventListener('DOMContentLoaded', () => {
         });
     }
 
-    // ================= REAL-TIME FIREBASE SALES =================
+    // ================= FIREBASE: SALES =================
 
     function listenToSales() {
         onSnapshot(
@@ -354,6 +367,8 @@ document.addEventListener('DOMContentLoaded', () => {
                     ...saleDoc.data()
                 }));
 
+                console.log("Sales loaded:", salesData.length);
+
                 renderSalesDashboard();
                 renderSalesReport();
             },
@@ -363,7 +378,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
                 showToast(
                     'Sales loading failed',
-                    'Check your Firebase Rules and admin access.'
+                    'Check Firebase Rules and admin access.'
                 );
             }
         );
@@ -388,7 +403,6 @@ document.addEventListener('DOMContentLoaded', () => {
             '#dashboard .dashboard-grid .stat-card'
         );
 
-        // Sales Today
         if (dashboardCards[0]) {
             const value = dashboardCards[0].querySelector('.stat-value');
             const desc = dashboardCards[0].querySelector('.stat-desc');
@@ -397,7 +411,6 @@ document.addEventListener('DOMContentLoaded', () => {
             if (desc) desc.innerText = `${totalOrders} transactions`;
         }
 
-        // Orders Today
         if (dashboardCards[1]) {
             const value = dashboardCards[1].querySelector('.stat-value');
             const desc = dashboardCards[1].querySelector('.stat-desc');
@@ -406,7 +419,6 @@ document.addEventListener('DOMContentLoaded', () => {
             if (desc) desc.innerText = 'completed orders';
         }
 
-        // Top Seller Today
         const productSales = {};
 
         todaySales.forEach(sale => {
@@ -458,7 +470,6 @@ document.addEventListener('DOMContentLoaded', () => {
         const dailyTotals = [];
         const today = new Date();
 
-        // Build the last 7 days, oldest first
         for (let i = 6; i >= 0; i--) {
             const date = new Date(today);
             date.setDate(today.getDate() - i);
@@ -497,9 +508,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
             const label = bar.querySelector('span');
 
-            if (label) {
-                label.innerText = day.label;
-            }
+            if (label) label.innerText = day.label;
 
             bar.title = `${day.label}: ${formatCurrency(day.total)}`;
         });
@@ -561,7 +570,6 @@ document.addEventListener('DOMContentLoaded', () => {
 
         filteredReportSales = salesData.filter(sale => {
             const saleDate = getSaleDateKey(sale);
-
             return saleDate && saleDate >= fromDate && saleDate <= toDate;
         });
 
@@ -653,7 +661,6 @@ document.addEventListener('DOMContentLoaded', () => {
 
         function escapeCSV(value) {
             const text = String(value ?? '');
-
             return `"${text.replace(/"/g, '""')}"`;
         }
 
@@ -689,11 +696,10 @@ document.addEventListener('DOMContentLoaded', () => {
         reportExportButton.addEventListener('click', exportSalesCSV);
     }
 
-    // ================= RENDER MOCK TABLES =================
+    // ================= MOCK TABLES =================
 
     function renderInventory() {
         const tbody = document.getElementById('inventoryTableBody');
-
         if (!tbody) return;
 
         tbody.innerHTML = '';
@@ -723,7 +729,6 @@ document.addEventListener('DOMContentLoaded', () => {
 
     function renderPurchases() {
         const tbody = document.getElementById('purchasesTableBody');
-
         if (!tbody) return;
 
         tbody.innerHTML = '';
@@ -753,7 +758,6 @@ document.addEventListener('DOMContentLoaded', () => {
 
     function renderSuppliers() {
         const tbody = document.getElementById('suppliersTableBody');
-
         if (!tbody) return;
 
         tbody.innerHTML = '';
@@ -782,7 +786,6 @@ document.addEventListener('DOMContentLoaded', () => {
 
     function renderUsers() {
         const tbody = document.getElementById('usersTableBody');
-
         if (!tbody) return;
 
         tbody.innerHTML = '';
@@ -823,13 +826,31 @@ document.addEventListener('DOMContentLoaded', () => {
 
     initializeReportDates();
 
-    fetchProducts();
-    listenToSales();
-
     renderInventory();
     renderPurchases();
     renderSuppliers();
     renderUsers();
+
+    // Wait for Firebase Authentication before reading Firestore
+    onAuthStateChanged(auth, (user) => {
+
+        if (!user) {
+            console.error("No Firebase authenticated user found.");
+
+            showToast(
+                'Login required',
+                'Please sign in again using your Admin account.'
+            );
+
+            return;
+        }
+
+        console.log("Firebase authenticated user:", user.uid);
+
+        fetchProducts();
+        listenToSales();
+
+    });
 
     // ================= MODAL CONTROLS =================
 
@@ -841,7 +862,7 @@ document.addEventListener('DOMContentLoaded', () => {
         }
     };
 
-    // ================= 1. PRODUCTS =================
+    // ================= PRODUCTS =================
 
     window.openProductModal = function() {
         actionType = 'add';
@@ -856,7 +877,6 @@ document.addEventListener('DOMContentLoaded', () => {
         currentId = id;
 
         const p = productsData.find(x => x.id === id);
-
         if (!p) return;
 
         document.getElementById('productModalTitle').innerText = 'Edit product';
@@ -893,7 +913,6 @@ document.addEventListener('DOMContentLoaded', () => {
 
             } else {
                 const productRef = doc(db, "products", currentId);
-
                 await updateDoc(productRef, pData);
 
                 showToast(
@@ -907,7 +926,6 @@ document.addEventListener('DOMContentLoaded', () => {
 
         } catch (error) {
             console.error("Error saving product:", error);
-
             showToast('Error', 'Failed to save product.');
         }
     };
@@ -924,7 +942,6 @@ document.addEventListener('DOMContentLoaded', () => {
             await deleteDoc(doc(db, "products", currentId));
 
             closeModal('deleteModal');
-
             await fetchProducts();
 
             showToast(
@@ -934,12 +951,11 @@ document.addEventListener('DOMContentLoaded', () => {
 
         } catch (error) {
             console.error("Error deleting product:", error);
-
             showToast('Error', 'Failed to delete product.');
         }
     };
 
-    // ================= 2. SUPPLIERS (MOCK) =================
+    // ================= SUPPLIERS (MOCK) =================
 
     window.openSupplierModal = function() {
         actionType = 'add';
@@ -955,7 +971,6 @@ document.addEventListener('DOMContentLoaded', () => {
         currentId = id;
 
         const s = suppliersData.find(x => x.id === id);
-
         if (!s) return;
 
         document.getElementById('supplierModalTitle').innerText = 'Edit supplier';
@@ -1012,7 +1027,7 @@ document.addEventListener('DOMContentLoaded', () => {
         renderSuppliers();
     };
 
-    // ================= 3. USERS (MOCK) =================
+    // ================= USERS (MOCK) =================
 
     window.openUserModal = function() {
         actionType = 'add';
@@ -1027,7 +1042,6 @@ document.addEventListener('DOMContentLoaded', () => {
         currentId = id;
 
         const u = usersData.find(x => x.id === id);
-
         if (!u) return;
 
         document.getElementById('userModalTitle').innerText = 'Edit user';
@@ -1094,7 +1108,7 @@ document.addEventListener('DOMContentLoaded', () => {
         );
     };
 
-    // ================= 4. PURCHASE ORDERS (MOCK) =================
+    // ================= PURCHASE ORDERS (MOCK) =================
 
     window.openPOModal = function() {
         document.getElementById('poForm').reset();
@@ -1146,13 +1160,13 @@ document.addEventListener('DOMContentLoaded', () => {
             showToast('Notice', 'Add ingredient form coming soon.');
         });
 
-    // Dashboard: View sales report
     document.querySelector('#dashboard .slide-header .btn-primary')
         ?.addEventListener('click', () => {
             openPage('sales');
         });
 
-    // Quick actions
+    // ================= QUICK ACTIONS =================
+
     const quickActionBtns = document.querySelectorAll(
         '.quick-actions .action-buttons button'
     );
@@ -1186,6 +1200,8 @@ document.addEventListener('DOMContentLoaded', () => {
     const categoryFilter = document.getElementById('categoryFilter');
 
     function applyFilters() {
+        if (!searchInput || !categoryFilter) return;
+
         const searchTerm = searchInput.value.toLowerCase().trim();
         const selectedCategory = categoryFilter.value;
 
