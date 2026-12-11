@@ -1,0 +1,713 @@
+:root {
+    --primary-orange: #F26522;
+    --primary-orange-hover: #d95a1c;
+    --bg-gray: #F3F4F6;
+    --border-color: #E5E7EB;
+    --text-dark: #1F2937;
+    --text-light: #6B7280;
+    --white: #FFFFFF;
+    --success-green: #10B981;
+    --danger-red: #EF4444;
+}
+
+* {
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+}
+
+body {
+    background-color: var(--bg-gray);
+    color: var(--text-dark);
+    height: 100vh;
+    overflow: hidden;
+}
+
+/* ================= LOGIN PAGE ================= */
+.login-body {
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    background-color: var(--white);
+}
+
+.login-container {
+    display: flex;
+    width: 100%;
+    height: 100%;
+}
+
+.login-left {
+    flex: 1;
+    background-color: var(--bg-gray);
+    padding: 40px;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+}
+
+.login-hero h1 {
+    font-size: 42px;
+    margin-bottom: 15px;
+    color: var(--text-dark);
+}
+
+.login-hero p {
+    color: var(--text-light);
+    font-size: 18px;
+    line-height: 1.5;
+}
+
+.login-right {
+    flex: 1;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    padding: 40px;
+}
+
+.login-card {
+    width: 100%;
+    max-width: 400px;
+}
+
+.login-card h2 {
+    font-size: 28px;
+    margin-bottom: 5px;
+}
+
+.subtitle {
+    color: var(--text-light);
+    margin-bottom: 25px;
+    font-size: 14px;
+}
+
+.form-group {
+    margin-bottom: 20px;
+}
+
+.form-group label {
+    display: block;
+    margin-bottom: 8px;
+    font-weight: 500;
+    font-size: 14px;
+}
+
+.form-group input {
+    width: 100%;
+    padding: 12px;
+    border: 1px solid var(--border-color);
+    border-radius: 8px;
+    font-size: 16px;
+    outline: none;
+}
+
+.form-group input:focus {
+    border-color: var(--primary-orange);
+}
+
+.login-options {
+    display: flex;
+    justify-content: space-between;
+    margin-bottom: 20px;
+    font-size: 14px;
+}
+
+.checkbox-label {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    color: var(--text-light);
+}
+
+.btn-primary {
+    width: 100%;
+    padding: 14px;
+    background-color: var(--primary-orange);
+    color: white;
+    border: none;
+    border-radius: 8px;
+    font-size: 16px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: 0.2s;
+}
+
+.btn-primary:hover {
+    background-color: var(--primary-orange-hover);
+}
+
+.login-footer {
+    text-align: center;
+    margin-top: 20px;
+    font-size: 12px;
+    color: var(--text-light);
+}
+
+/* ================= POS SYSTEM ================= */
+.top-nav {
+    background: var(--white);
+    height: 60px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 0 24px;
+    border-bottom: 1px solid var(--border-color);
+}
+
+.logo-area {
+    font-weight: 700;
+    font-size: 18px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.light-text {
+    color: var(--text-light);
+    font-weight: 400;
+}
+
+.nav-right {
+    display: flex;
+    align-items: center;
+    gap: 20px;
+    font-size: 14px;
+}
+
+.user-info {
+    color: var(--text-light);
+}
+
+.nav-link {
+    text-decoration: none;
+    color: var(--text-dark);
+    font-weight: 500;
+}
+
+.pos-layout {
+    display: grid;
+    grid-template-columns: 240px 1fr 350px;
+    height: calc(100vh - 60px);
+}
+
+/* Sidebar */
+.sidebar {
+    background: var(--white);
+    border-right: 1px solid var(--border-color);
+    padding: 20px;
+    overflow-y: auto;
+}
+
+.search-box input {
+    width: 100%;
+    padding: 10px;
+    border: 1px solid var(--border-color);
+    border-radius: 6px;
+    margin-bottom: 20px;
+}
+
+.category-list {
+    list-style: none;
+}
+
+.category-list li {
+    padding: 12px 10px;
+    cursor: pointer;
+    border-radius: 6px;
+    font-size: 14px;
+    color: var(--text-light);
+    margin-bottom: 5px;
+}
+
+.category-list li.active {
+    color: var(--text-dark);
+    font-weight: 600;
+    background-color: var(--bg-gray);
+}
+
+.category-list li.sub-item {
+    padding-left: 20px;
+}
+
+/* Product Grid */
+.product-area {
+    padding: 24px;
+    overflow-y: auto;
+    background: var(--bg-gray);
+}
+
+.section-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 20px;
+}
+
+.items-count {
+    font-size: 14px;
+    color: var(--text-light);
+}
+
+.product-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+    gap: 15px;
+}
+
+.product-card {
+    background: var(--white);
+    border: 1px solid var(--border-color);
+    border-radius: 10px;
+    padding: 15px;
+    cursor: pointer;
+    transition: 0.2s;
+    position: relative;
+}
+
+.product-card:hover {
+    box-shadow: 0 4px 12px rgba(0,0,0,0.05);
+    border-color: var(--primary-orange);
+}
+
+.product-image {
+    width: 100%;
+    height: 100px;
+    background-color: var(--bg-gray);
+    border-radius: 6px;
+    margin-bottom: 10px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: var(--text-light);
+    font-size: 12px;
+}
+
+.product-card h4 {
+    font-size: 14px;
+    margin-bottom: 5px;
+}
+
+.product-card p {
+    font-size: 14px;
+    font-weight: 600;
+}
+
+.add-icon {
+    position: absolute;
+    bottom: 15px;
+    right: 15px;
+    background: var(--bg-gray);
+    width: 24px;
+    height: 24px;
+    border-radius: 50%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-weight: bold;
+    color: var(--text-dark);
+}
+
+/* Order Panel */
+.order-panel {
+    background: var(--white);
+    border-left: 1px solid var(--border-color);
+    display: flex;
+    flex-direction: column;
+    padding: 20px;
+    height: 100%;
+    overflow: hidden;
+    min-height: 0;
+}
+
+.order-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 15px;
+}
+
+.timer {
+    background: var(--bg-gray);
+    padding: 4px 8px;
+    border-radius: 4px;
+    font-size: 12px;
+}
+
+.order-type-toggles {
+    display: flex;
+    gap: 5px;
+    margin-bottom: 20px;
+}
+
+.toggle-btn {
+    flex: 1;
+    padding: 8px;
+    border: 1px solid var(--border-color);
+    background: var(--white);
+    border-radius: 6px;
+    cursor: pointer;
+    font-size: 12px;
+    color: var(--text-light);
+}
+
+.toggle-btn.active {
+    border-color: var(--primary-orange);
+    color: var(--primary-orange);
+    background: #FFF5F0;
+}
+
+.order-items {
+    flex: 1;
+    overflow-y: auto;
+    border-top: 1px solid var(--border-color);
+    border-bottom: 1px solid var(--border-color);
+    padding: 15px 0;
+    margin-bottom: 15px;
+}
+
+.empty-cart-msg {
+    text-align: center;
+    color: var(--text-light);
+    margin-top: 50px;
+    font-size: 14px;
+}
+
+.cart-item {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 12px;
+    font-size: 14px;
+}
+
+.cart-item-info h4 {
+    font-weight: 500;
+}
+
+.cart-item-info p {
+    color: var(--text-light);
+    font-size: 12px;
+}
+
+.cart-controls {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+}
+
+.cart-controls button {
+    width: 24px;
+    height: 24px;
+    border: 1px solid var(--border-color);
+    background: var(--white);
+    border-radius: 4px;
+    cursor: pointer;
+}
+
+.cart-price {
+    font-weight: 600;
+    margin-left: 10px;
+}
+
+.order-summary {
+    margin-bottom: 20px;
+}
+
+.summary-row {
+    display: flex;
+    justify-content: space-between;
+    margin-bottom: 8px;
+    font-size: 14px;
+    color: var(--text-light);
+}
+
+.discount-row {
+    color: var(--success-green);
+}
+
+.total-row {
+    font-size: 18px;
+    font-weight: 700;
+    color: var(--text-dark);
+    border-top: 1px dashed var(--border-color);
+    padding-top: 10px;
+    margin-top: 10px;
+}
+
+.action-row {
+    display: flex;
+    gap: 10px;
+    margin-bottom: 10px;
+}
+
+.btn-action {
+    flex: 1;
+    padding: 12px;
+    border: none;
+    border-radius: 8px;
+    color: white;
+    font-weight: 600;
+    cursor: pointer;
+    transition: 0.2s;
+}
+
+.btn-cash { background-color: var(--primary-orange); }
+.btn-cash:hover { background-color: var(--primary-orange-hover); }
+.btn-ewallet { background-color: var(--text-dark); }
+.btn-ewallet:hover { background-color: #374151; }
+
+.btn-void {
+    width: 100%;
+    padding: 10px;
+    background: transparent;
+    border: 1px solid var(--border-color);
+    border-radius: 8px;
+    color: var(--text-light);
+    cursor: pointer;
+}
+
+/* ================= MODALS ================= */
+.modal-overlay {
+    position: fixed;
+    top: 0; left: 0; right: 0; bottom: 0;
+    background: rgba(0,0,0,0.5);
+    display: none; /* Hidden by default */
+    justify-content: center;
+    align-items: center;
+    z-index: 1000;
+}
+
+.modal-overlay.active {
+    display: flex;
+}
+
+.modal-content {
+    background: var(--white);
+    width: 100%;
+    max-width: 400px;
+    padding: 30px;
+    border-radius: 12px;
+    box-shadow: 0 10px 25px rgba(0,0,0,0.1);
+}
+
+.modal-content h3 {
+    margin-bottom: 5px;
+}
+
+.modal-subtitle {
+    font-size: 12px;
+    color: var(--text-light);
+    margin-bottom: 20px;
+}
+
+.modal-detail {
+    display: flex;
+    justify-content: space-between;
+    font-size: 16px;
+    margin-bottom: 20px;
+}
+
+.modal-detail strong {
+    font-size: 24px;
+}
+
+.change-row {
+    margin-top: 15px;
+    padding-top: 15px;
+    border-top: 1px dashed var(--border-color);
+}
+
+.input-help {
+    font-size: 11px;
+    color: var(--text-light);
+    margin-top: 5px;
+}
+
+.error-msg {
+    color: var(--danger-red);
+    font-size: 12px;
+    margin-top: 10px;
+    background: #FEE2E2;
+    padding: 10px;
+    border-radius: 6px;
+}
+
+.modal-actions {
+    display: flex;
+    gap: 10px;
+    margin-top: 25px;
+}
+
+.btn-secondary {
+    flex: 1;
+    padding: 12px;
+    background: var(--white);
+    border: 1px solid var(--border-color);
+    border-radius: 8px;
+    cursor: pointer;
+    font-weight: 600;
+}
+
+/* Receipt Modal */
+.receipt-content {
+    max-width: 350px;
+    text-align: center;
+}
+
+.success-icon {
+    font-size: 40px;
+    margin-bottom: 15px;
+}
+
+.receipt-msg {
+    font-size: 14px;
+    color: var(--text-light);
+    margin-bottom: 20px;
+}
+
+.receipt-details {
+    background: var(--bg-gray);
+    padding: 15px;
+    border-radius: 8px;
+    text-align: left;
+    font-size: 13px;
+    margin-bottom: 20px;
+}
+
+.receipt-header {
+    text-align: center;
+    border-bottom: 1px dashed var(--border-color);
+    padding-bottom: 10px;
+    margin-bottom: 10px;
+}
+
+#receiptItemsList {
+    list-style: none;
+    margin-bottom: 10px;
+}
+
+#receiptItemsList li {
+    display: flex;
+    justify-content: space-between;
+    margin-bottom: 5px;
+}
+
+.receipt-row {
+    display: flex;
+    justify-content: space-between;
+    margin-bottom: 5px;
+}
+
+.flex-col {
+    flex-direction: column;
+}
+
+
+.discount-container {
+    margin-bottom: 15px;
+}
+
+.btn-discount {
+    width: 100%;
+    padding: 10px;
+    background-color: var(--white);
+    border: 10px dashed var(--border-color);
+    border-radius: 20px;
+    color: var(--text-light);
+    font-size: 13px;
+    cursor: pointer;
+    transition: all 0.2s ease-in-out;
+    font-weight: 500;
+}
+
+.btn-discount:hover {
+    background-color: var(--bg-gray);
+}
+
+/* Active State (When discount is applied) */
+.btn-discount.active {
+    background-color: #ECFDF5; /* Light green background */
+    border: 1px solid var(--success-green);
+    color: var(--success-green);
+    font-weight: 700;
+}
+
+/* =========================================
+   MOBILE RESPONSIVENESS FOR POS (SCROLL FIX)
+   ========================================= */
+   @media (max-width: 768px) {
+    
+    /* 1. UNLOCK THE BODY SO THE PAGE CAN SCROLL */
+    body {
+        height: auto !important;
+        overflow-y: auto !important;
+        overflow-x: hidden !important;
+    }
+
+    /* 2. Change layout to stack vertically */
+    .pos-layout {
+        display: flex !important;
+        flex-direction: column !important;
+        height: auto !important;
+        overflow: visible !important; /* Let the body handle scrolling */
+    }
+
+    /* 3. Make the sidebar a horizontal scrolling bar */
+    .sidebar {
+        border-right: none !important;
+        border-bottom: 1px solid var(--border-color) !important;
+        padding: 10px !important;
+    }
+    .category-list {
+        display: flex !important;
+        overflow-x: auto !important;
+        white-space: nowrap !important;
+        gap: 10px;
+        padding-bottom: 5px;
+    }
+    .category-list li {
+        margin-bottom: 0 !important;
+    }
+
+    /* 4. Remove the internal scroll from product area */
+    .product-area {
+        padding: 15px !important;
+        overflow: visible !important; /* Let the body handle scrolling */
+        height: auto !important;
+    }
+    .product-grid {
+        grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)) !important;
+    }
+
+    /* 5. Fix the Order Panel to sit at the bottom naturally */
+    .order-panel {
+        height: auto !important; /* Let it grow as needed */
+        min-height: 60vh !important; /* Give it some space */
+        border-left: none !important;
+        border-top: 1px solid var(--border-color) !important;
+        overflow: visible !important; /* Let the body handle scrolling */
+    }
+
+    /* 6. Keep the internal cart scrollable so the buttons stay reachable */
+    .order-items {
+        max-height: 350px !important; /* Limits cart height on mobile */
+        overflow-y: auto !important;
+    }
+}
+@media (max-width: 768px) {
+    .login-container {
+        flex-direction: column !important;
+    }
+    .login-left {
+        padding: 20px !important;
+        text-align: center;
+    }
+    .login-hero h1 {
+        font-size: 28px !important;
+    }
+    .login-right {
+        padding: 20px !important;
+    }
+}

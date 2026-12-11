@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Kanto Noodles - My Sales</title>
+    <link rel="stylesheet" href="style.css">
+    <link rel="stylesheet" href="sales.css">
+    
+    <!-- Chart.js Library -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+
+    <script>
+        const role = localStorage.getItem('userRole');
+        if (!role) {
+            alert("Please sign in to access the Sales Dashboard.");
+            window.location.href = 'login.html';
+        }
+    </script>
+</head>
+<body class="sales-page-body">
+
+    <!-- Header -->
+    <header class="top-nav">
+        <div class="logo-area">
+            <span class="logo-icon">🍜</span> Kanto Noodles / <span class="light-text">Sales</span>
+        </div>
+        <div class="nav-right">
+            <a href="index.html" class="nav-link">Back to POS</a>
+        </div>
+    </header>
+
+    <!-- Main Dashboard -->
+    <main class="sales-dashboard">
+        
+        <!-- Summary Cards -->
+        <div class="summary-cards">
+            <div class="card">
+                <p>Total Sales (This Month)</p>
+                <h2 id="totalSales">₱0.00</h2>
+            </div>
+            <div class="card">
+                <p>Total Transactions</p>
+                <h2 id="totalTransactions">0</h2>
+            </div>
+            <div class="card">
+                <p>Average Order Value</p>
+                <h2 id="averageOrder">₱0.00</h2>
+            </div>
+        </div>
+
+        <!-- Chart Section -->
+        <div class="chart-container">
+            <div class="chart-header">
+                <h3>Sales Overview</h3>
+                <div class="chart-toggles">
+                    <button class="toggle-btn active" onclick="updateChart('week', this)">This Week</button>
+                    <button class="toggle-btn" onclick="updateChart('month', this)">This Month</button>
+                </div>
+            </div>
+            <div class="canvas-wrapper">
+                <canvas id="salesChart"></canvas>
+            </div>
+        </div>
+
+        <!-- Transaction History -->
+        <div class="table-container">
+            <h3>Transaction History</h3>
+            <table class="history-table">
+                <thead>
+                    <tr>
+                        <th>Date & Time</th>
+                        <th>Order ID</th>
+                        <th>Items</th>
+                        <th>Payment Method</th>
+                        <th>Total</th>
+                    </tr>
+                </thead>
+                <tbody id="transactionList">
+                    <!-- Transactions injected by JS -->
+                </tbody>
+            </table>
+        </div>
+
+    </main>
+
+    <script src="sales.js"></script>
+</body>
+</html>

@@ -1,0 +1,240 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Kanto Noodles - POS</title>
+    <link rel="stylesheet" href="style.css">
+
+    <script>
+        const role = localStorage.getItem('userRole');
+        if (!role) {
+            alert("Please sign in to access the POS.");
+            window.location.href = 'login.html';
+        }
+    </script>
+</head>
+<body>
+
+    <!-- Header -->
+    <header class="top-nav">
+        <div class="logo-area">
+            <span class="logo-icon">🍜</span> Kanto Noodles / <span class="light-text">POS</span>
+        </div>
+        <div class="nav-right">
+            <span class="user-info">User Account - Seller</span>
+            <a href="sales.html" class="nav-link">My sales</a>
+            <a href="#" onclick="signOut()" class="logout-link">Sign out</a>
+        </div>
+    </header>
+
+    <!-- Main Layout -->
+    <div class="pos-layout">
+        
+        <!-- Sidebar -->
+        <aside class="sidebar">
+            <div class="search-box">
+                <input type="text" placeholder="Search products...">
+            </div>
+            
+            <ul class="category-list">
+                <li class="active">Categories</li>
+                <li class="sub-item active">Noodles</li>
+                <li class="sub-item">Add-ons</li>
+                <li class="sub-item">Drinks</li>
+                <li class="sub-item">Rice</li>
+                <li class="sub-item">Side dishes</li>
+            </ul>
+        </aside>
+
+        <!-- Product Grid -->
+        <main class="product-area">
+            <div class="section-header">
+                <h2>Noodles</h2>
+                <span class="items-count">0 available</span>
+            </div>
+            
+            <div class="product-grid" id="productGrid">
+                <!-- Products injected by JS -->
+            </div>
+        </main>
+
+        <!-- Order Panel -->
+        <aside class="order-panel">
+            <div class="order-header">
+                <h2>Order #1048</h2>
+                <span class="timer">3 mins</span>
+            </div>
+            
+            <div class="order-type-toggles">
+                <button class="toggle-btn active" onclick="setOrderType('Dine in', this)">Dine in</button>
+                <button class="toggle-btn" onclick="setOrderType('Takeout', this)">Takeout</button>
+                <button class="toggle-btn" onclick="setOrderType('Delivery/Pick up', this)">Delivery/Pick up</button>
+            </div>
+
+            <div class="order-items" id="orderItems">
+                <!-- Cart items injected by JS -->
+                <div class="empty-cart-msg">Your cart is empty. Add a product to get started.</div>
+            </div>
+
+            <div class="order-summary">
+                <div class="summary-row">
+                    <span>Subtotal</span>
+                    <span id="subtotal">₱0.00</span>
+                </div>
+                <div class="summary-row discount-row" id="discountRow" style="display: none;">
+                    <span>Senior/PWD - 20%</span>
+                    <span id="discountAmount">-₱0.00</span>
+                </div>
+                <div class="summary-row total-row">
+                    <span>Total</span>
+                    <span id="totalAmount">₱0.00</span>
+                </div>
+            </div>
+            
+            <div class="discount-container">
+                <button class="btn-discount" id="discountBtn" onclick="toggleDiscount()">
+                    Apply Senior/PWD - 20%
+                </button>
+            </div>
+            
+            <div class="order-actions">
+                <div class="action-row">
+                    <button class="btn-action btn-cash" onclick="openPaymentModal('cash')">Cash</button>
+                    <button class="btn-action btn-ewallet" onclick="openPaymentModal('gcash')">GCash</button>
+                    <button class="btn-action btn-ewallet" onclick="openPaymentModal('maya')">Maya</button>
+                </div>
+                <button class="btn-void" onclick="openVoidModal()">Void order</button>
+            </div>
+        </aside>
+    </div>
+
+    <!-- ================= MODALS ================= -->
+
+    <!-- Cash Payment Modal -->
+    <div class="modal-overlay" id="cashModal">
+        <div class="modal-content">
+            <h3>Pay with Cash</h3>
+            <p class="modal-subtitle">Order #1048 • <span class="modal-order-type">Dine in</span> • User Account</p>
+            
+            <div class="modal-detail">
+                <span>Amount due</span>
+                <strong id="modalTotalCash">₱0.00</strong>
+            </div>
+
+            <div class="form-group">
+                <label>Amount tendered (₱)</label>
+                <input type="number" id="amountTendered" placeholder="200.00" oninput="calculateChange()">
+            </div>
+
+            <div class="modal-detail change-row">
+                <span>Change</span>
+                <strong id="changeAmount">₱0.00</strong>
+            </div>
+
+            <p class="error-msg" id="cashError" style="display: none;">Insufficient cash. Please collect ₱0.00 more from the customer.</p>
+
+            <div class="modal-actions">
+                <button class="btn-secondary" onclick="closeModal('cashModal')">Cancel</button>
+                <button class="btn-primary" id="confirmCashBtn" onclick="processPayment('cash')">Confirm payment</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- GCash/Maya Payment Modal -->
+    <div class="modal-overlay" id="ewalletModal">
+        <div class="modal-content">
+            <h3 id="ewalletTitle">Pay with GCash</h3>
+            <p class="modal-subtitle">Order #1048 • <span class="modal-order-type">Dine in</span> • User Account</p>
+            
+            <div class="modal-detail">
+                <span>Amount due</span>
+                <strong id="modalTotalEwallet">₱0.00</strong>
+            </div>
+
+            <div class="form-group">
+                <label>Reference number *</label>
+                <input type="text" id="referenceNumber" placeholder="e.g. 1001 234 567">
+                <p class="input-help">Use the reference from the completed payment.</p>
+            </div>
+
+            <p class="error-msg" id="refError" style="display: none;">A reference number is required. No sale has been saved.</p>
+
+            <div class="modal-actions">
+                <button class="btn-secondary" onclick="closeModal('ewalletModal')">Cancel</button>
+                <button class="btn-primary" onclick="processPayment('ewallet')">Confirm payment</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Void Admin PIN Modal -->
+    <div class="modal-overlay" id="voidModal">
+        <div class="modal-content">
+            <h3>Authorize void</h3>
+            <p class="modal-subtitle">Only an administrator can void order #1048. The order will be reset and not saved.</p>
+            
+            <div class="form-group">
+                <label>Admin PIN</label>
+                <input type="password" id="adminPin" placeholder="••••">
+                <p class="input-help">Void file • sales > void > every POS only</p>
+            </div>
+
+            <p class="error-msg" id="pinError" style="display: none;">Incorrect admin PIN. Try again.</p>
+
+            <div class="modal-actions">
+                <button class="btn-secondary" onclick="closeModal('voidModal')">Cancel</button>
+                <button class="btn-primary" onclick="confirmVoid()">Confirm void</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Receipt / Order Complete Modal -->
+    <div class="modal-overlay" id="receiptModal">
+        <div class="modal-content receipt-content">
+            <div class="success-icon">✅</div>
+            <h3>Another bowl, another happy customer.</h3>
+            <p>Order #1048 • <span class="receipt-order-type">Dine in</span></p>
+            <p class="receipt-msg">Payment recorded. Order completed.</p>
+            
+            <div class="receipt-details">
+                <div class="receipt-header">
+                    <strong>KANTO NOODLES</strong>
+                    <p>Order #1048 • Dine in</p>
+                </div>
+                <ul id="receiptItemsList">
+                    <!-- Items injected by JS -->
+                </ul>
+                <div class="receipt-totals">
+                    <div class="receipt-row">
+                        <span>Subtotal</span>
+                        <span id="receiptSubtotal">₱0.00</span>
+                    </div>
+                    <div class="receipt-row">
+                        <span>Discount</span>
+                        <span id="receiptDiscount">₱0.00</span>
+                    </div>
+                    <div class="receipt-row total-row">
+                        <span>TOTAL</span>
+                        <span id="receiptTotal">₱0.00</span>
+                    </div>
+                    <div class="receipt-row">
+                        <span>Payment</span>
+                        <span id="receiptPaymentType">Cash</span>
+                    </div>
+                </div>
+            </div>
+
+            <div class="modal-actions flex-col">
+                <button class="btn-primary" onclick="closeModal('receiptModal'); resetOrder();">New Order</button>
+                <button class="btn-secondary" onclick="printReceipt()">Print receipt</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- script.js handles the cart, payments, and modals -->
+    <script type="module" src="script.js"></script>
+    
+    <!-- menu.js handles fetching products from Firebase and displaying them -->
+    <script type="module" src="menu.js"></script>
+</body>
+</html>

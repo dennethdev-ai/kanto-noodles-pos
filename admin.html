@@ -1,0 +1,502 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Kanto Noodles - Admin Dashboard</title>
+    <link rel="stylesheet" href="admin_style.css">
+
+    <script>
+        const role = localStorage.getItem('userRole');
+        if (role !== 'admin') {
+            alert("Access denied. Please sign in as an Administrator.");
+            window.location.href = 'login.html';
+        }
+    </script>
+</head>
+<body>
+
+    <div class="app-container">
+        <!-- SIDEBAR -->
+        <nav class="sidebar" id="sidebar">
+            <div class="logo-area">
+                <span class="logo-icon">🍜</span> Kanto Noodles
+            </div>
+            
+            <ul class="nav-links">
+                <li class="nav-item active" data-target="dashboard">
+                    <a href="#">Dashboard</a>
+                </li>
+                <li class="nav-item" data-target="products">
+                    <a href="#">Products</a>
+                </li>
+                <li class="nav-item" data-target="inventory">
+                    <a href="#">Inventory</a>
+                </li>
+                <li class="nav-item" data-target="purchases">
+                    <a href="#">Purchase orders</a>
+                </li>
+                <li class="nav-item" data-target="suppliers">
+                    <a href="#">Suppliers</a>
+                </li>
+                <li class="nav-item" data-target="sales">
+                    <a href="#">Sales reports</a>
+                </li>
+                <li class="nav-item" data-target="users">
+                    <a href="#">Users & sellers</a>
+                </li>
+            </ul>
+            
+            <div class="sidebar-footer">
+                <a href="login.html" class="logout-link">Sign out</a>
+            </div>
+        </nav>
+        <div class="sidebar-overlay" id="sidebarOverlay"></div>
+
+        <!-- MAIN CONTENT -->
+        <main class="main-content">
+            <header class="top-bar">
+                <button class="menu-toggle" id="menuToggle">☰</button>
+                <div class="breadcrumbs" style="flex: 1; margin-left: 15px; font-weight: 600;">
+                    Admin Dashboard
+                </div>
+                <div class="user-profile">Ana Santos · Admin</div>
+            </header>
+
+            <div class="content-area">
+
+                <!-- A01 / DASHBOARD -->
+                <section id="dashboard" class="slide active">
+                    <div class="slide-header">
+                        <div>
+                            <h2>Dashboard</h2>
+                            <p class="text-light">Store overview · Monday, 31 Oct 2026</p>
+                        </div>
+                        <button class="btn-primary">View sales report</button>
+                    </div>
+
+                    <div class="dashboard-grid">
+                        <div class="stat-card">
+                            <span class="stat-label">Sales today</span>
+                            <h3 class="stat-value">₱6,597</h3>
+                            <span class="stat-desc">42 transactions</span>
+                        </div>
+                        <div class="stat-card">
+                            <span class="stat-label">Orders today</span>
+                            <h3 class="stat-value">48</h3>
+                            <span class="stat-desc">6 voided</span>
+                        </div>
+                        <div class="stat-card">
+                            <span class="stat-label">Low stock items</span>
+                            <h3 class="stat-value" id="dashboardLowStockCount">0</h3>
+                            <span class="stat-desc" id="dashboardLowStockDesc">products need attention</span>
+                        </div>
+                        <div class="stat-card highlight">
+                            <span class="stat-label">Top seller</span>
+                            <h3 class="stat-value">Pork Mami</h3>
+                            <span class="stat-desc">21 sold today</span>
+                        </div>
+                    </div>
+
+                    <div class="dashboard-lower">
+                        <div class="chart-container">
+                            <h4>Daily sales</h4>
+                            <div class="bar-chart">
+                                <div class="bar" style="height: 40%;"><span>Mon</span></div>
+                                <div class="bar" style="height: 60%;"><span>Tue</span></div>
+                                <div class="bar" style="height: 50%;"><span>Wed</span></div>
+                                <div class="bar" style="height: 80%;"><span>Thu</span></div>
+                                <div class="bar" style="height: 70%;"><span>Fri</span></div>
+                                <div class="bar" style="height: 100%;"><span>Sat</span></div>
+                                <div class="bar" style="height: 90%;"><span>Sun</span></div>
+                            </div>
+                        </div>
+                        
+                        <div class="quick-actions">
+                            <h4>Quick actions</h4>
+                            <div class="action-buttons">
+                                <button class="btn-primary">New order</button>
+                                <button class="btn-secondary">Add product</button>
+                                <button class="btn-secondary">Add seller</button>
+                            </div>
+                        </div>
+                    </div>
+                    
+                    <div class="alert-card">
+                        <h4>Stock that needs attention (10 or below)</h4>
+                        <div id="dashboardLowStockList">
+                            <p class="text-light" style="font-size: 13px;">Loading stock data...</p>
+                        </div>
+                    </div>
+                </section>
+
+                <!-- A02 / PRODUCTS -->
+                <section id="products" class="slide">
+                    <div class="slide-header">
+                        <div>
+                            <h2>Products</h2>
+                            <p class="text-light">Menu items sold at the counter</p>
+                        </div>
+                        <button class="btn-primary">+ Add product</button>
+                    </div>
+
+                    <div class="filters-row">
+                        <input type="text" id="searchInput" placeholder="Search by name or SKU..." class="search-input">
+                        
+                        <select id="categoryFilter" class="filter-select">
+                            <option value="All categories">All categories</option>
+                            <option value="Noodles">Noodles</option>
+                            <option value="Add-ons">Add-ons</option>
+                            <option value="Rice">Rice</option>
+                            <option value="Drinks">Drinks</option>
+                            <option value="Side dishes">Side dishes</option>
+                        </select>
+                    </div>
+
+                    <div class="table-container">
+                        <table>
+                            <thead>
+                                <tr>
+                                    <th>Product</th>
+                                    <th>Category</th>
+                                    <th>SKU</th>
+                                    <th>Price</th>
+                                    <th>Stock</th>
+                                    <th>Availability</th>
+                                    <th>Actions</th>
+                                </tr>
+                            </thead>
+                            <tbody id="productsTableBody">
+                                <!-- Populated by JS -->
+                            </tbody>
+                        </table>
+                    </div>
+                </section>
+
+                <!-- A03 / INVENTORY -->
+                <section id="inventory" class="slide">
+                    <div class="slide-header">
+                        <div>
+                            <h2>Inventory</h2>
+                            <p class="text-light">Ingredients and supplies</p>
+                        </div>
+                        <button class="btn-primary">+ Add ingredient</button>
+                    </div>
+
+                    <div class="filters-row">
+                        <input type="text" placeholder="Search ingredient..." class="search-input">
+                        <select class="filter-select">
+                            <option>All stock levels</option>
+                            <option>Low stock</option>
+                        </select>
+                    </div>
+
+                    <div class="table-container">
+                        <table>
+                            <thead>
+                                <tr>
+                                    <th>Ingredient</th>
+                                    <th>Qty</th>
+                                    <th>Unit</th>
+                                    <th>Reorder level</th>
+                                    <th>Status</th>
+                                    <th>Actions</th>
+                                </tr>
+                            </thead>
+                            <tbody id="inventoryTableBody">
+                                <!-- Populated by JS -->
+                            </tbody>
+                        </table>
+                    </div>
+                </section>
+
+                <!-- A04 / PURCHASE ORDERS -->
+                <section id="purchases" class="slide">
+                    <div class="slide-header">
+                        <div>
+                            <h2>Purchase orders</h2>
+                            <p class="text-light">Manage incoming stock</p>
+                        </div>
+                        <button class="btn-primary">+ Add purchase order</button>
+                    </div>
+
+                    <div class="table-container mt-20">
+                        <table>
+                            <thead>
+                                <tr>
+                                    <th>PO ID</th>
+                                    <th>Supplier</th>
+                                    <th>Amount</th>
+                                    <th>Status</th>
+                                    <th>Date</th>
+                                    <th>Actions</th>
+                                </tr>
+                            </thead>
+                            <tbody id="purchasesTableBody">
+                                <!-- Populated by JS -->
+                            </tbody>
+                        </table>
+                    </div>
+                </section>
+
+                <!-- A05 / SUPPLIERS -->
+                <section id="suppliers" class="slide">
+                    <div class="slide-header">
+                        <div>
+                            <h2>Suppliers</h2>
+                            <p class="text-light">Vendors providing ingredients</p>
+                        </div>
+                        <button class="btn-primary">+ Add supplier</button>
+                    </div>
+
+                    <div class="table-container mt-20">
+                        <table>
+                            <thead>
+                                <tr>
+                                    <th>Supplier</th>
+                                    <th>Contact person</th>
+                                    <th>Email</th>
+                                    <th>Phone</th>
+                                    <th>Status</th>
+                                    <th>Actions</th>
+                                </tr>
+                            </thead>
+                            <tbody id="suppliersTableBody">
+                                <!-- Populated by JS -->
+                            </tbody>
+                        </table>
+                    </div>
+                </section>
+
+                <!-- A06 / SALES REPORTS -->
+                <section id="sales" class="slide">
+                    <div class="slide-header">
+                        <div>
+                            <h2>Sales reports</h2>
+                            <p class="text-light">Financial overview</p>
+                        </div>
+                        <button class="btn-primary">Export CSV</button>
+                    </div>
+                    
+                    <div class="filters-row mt-20">
+                        <label>From</label>
+                        <input type="date" value="2026-10-01">
+                        <label>To</label>
+                        <input type="date" value="2026-10-31">
+                        <button class="btn-secondary">Apply</button>
+                    </div>
+
+                    <div class="dashboard-grid mt-20">
+                        <div class="stat-card">
+                            <span class="stat-label">Total sales</span>
+                            <h3 class="stat-value" id="reportTotalSales">₱0</h3>
+                        </div>
+                        <div class="stat-card">
+                            <span class="stat-label">Total transactions</span>
+                            <h3 class="stat-value" id="reportTotalTxns">0</h3>
+                        </div>
+                    </div>
+                </section>
+
+                <!-- A07 / USERS & SELLERS -->
+                <section id="users" class="slide">
+                    <div class="slide-header">
+                        <div>
+                            <h2>Users & sellers</h2>
+                            <p class="text-light">Manage system access</p>
+                        </div>
+                        <button class="btn-primary">+ Add user</button>
+                    </div>
+
+                    <div class="table-container mt-20">
+                        <table>
+                            <thead>
+                                <tr>
+                                    <th>User</th>
+                                    <th>Username</th>
+                                    <th>Role</th>
+                                    <th>Status</th>
+                                    <th>Actions</th>
+                                </tr>
+                            </thead>
+                            <tbody id="usersTableBody">
+                                <!-- Populated by JS -->
+                            </tbody>
+                        </table>
+                    </div>
+                </section>
+
+            </div>
+        </main>
+    </div>
+
+    <!-- ================= MODALS & TOASTS ================= -->
+    
+    <!-- Toast Notification -->
+    <div id="toast" class="toast">
+        <div id="toastTitle" class="toast-title"></div>
+        <div id="toastMsg"></div>
+    </div>
+
+    <!-- Product Modal (FIXED AND CLEANED UP) -->
+    <div id="productModal" class="modal-overlay">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h3 id="productModalTitle">Add product</h3>
+                <button class="modal-close" onclick="closeModal('productModal')">✕</button>
+            </div>
+            <form id="productForm">
+                <div class="form-group">
+                    <label>Product name *</label>
+                    <input type="text" id="prodName" required>
+                </div>
+                <div class="form-group">
+                    <label>Category *</label>
+                    <select id="prodCategory">
+                        <option>Noodles</option>
+                        <option>Add-ons</option>
+                        <option>Rice</option>
+                        <option>Side dishes</option>
+                        <option>Drinks</option>
+                    </select>
+                </div>
+                <div class="form-row">
+                    <div class="form-group">
+                        <label>Price (₱) *</label>
+                        <input type="number" id="prodPrice" step="0.01" required>
+                    </div>
+                    <div class="form-group">
+                        <label>SKU *</label>
+                        <input type="text" id="prodSku" required>
+                    </div>
+                </div>
+                <div class="form-row">
+                    <div class="form-group">
+                        <label>Stock Quantity *</label>
+                        <input type="number" id="prodStock" min="0" required>
+                    </div>
+                </div>
+                <div class="toggle-group">
+                    <label class="toggle-switch">
+                        <input type="checkbox" id="prodAvailable" checked>
+                        <span class="slider"></span>
+                    </label>
+                    <span>Available in POS</span>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn-secondary" onclick="closeModal('productModal')">Cancel</button>
+                    <button type="submit" class="btn-primary">Save</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Delete Product Modal -->
+    <div id="deleteModal" class="modal-overlay">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h3>Delete product?</h3>
+                <button class="modal-close" onclick="closeModal('deleteModal')">✕</button>
+            </div>
+            <p>Delete <strong id="deleteItemName"></strong>? It won't appear in the menu. Existing receipt records are retained.</p>
+            <p class="text-light" style="font-size:12px; margin-top:10px;">This action cannot be undone.</p>
+            <div class="modal-footer">
+                <button class="btn-secondary" onclick="closeModal('deleteModal')">Cancel</button>
+                <button class="btn-primary" style="background:#e74c3c;" onclick="confirmDelete()">Delete product</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Supplier Modal -->
+    <div id="supplierModal" class="modal-overlay">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h3 id="supplierModalTitle">Add supplier</h3>
+                <button class="modal-close" onclick="closeModal('supplierModal')">✕</button>
+            </div>
+            <form id="supplierForm" onsubmit="saveSupplier(event)">
+                <div class="form-group"><label>Supplier name *</label><input type="text" id="supName" required></div>
+                <div class="form-group"><label>Contact person *</label><input type="text" id="supContact" required></div>
+                <div class="form-row">
+                    <div class="form-group"><label>Phone *</label><input type="text" id="supPhone" required></div>
+                    <div class="form-group"><label>Email *</label><input type="email" id="supEmail" required></div>
+                </div>
+                <div id="phoneError" class="error-text">Enter a valid 11-digit mobile number.</div>
+                <div class="modal-footer">
+                    <button type="button" class="btn-secondary" onclick="closeModal('supplierModal')">Cancel</button>
+                    <button type="submit" class="btn-primary">Save supplier</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- User Modal -->
+    <div id="userModal" class="modal-overlay">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h3 id="userModalTitle">Add user</h3>
+                <button class="modal-close" onclick="closeModal('userModal')">✕</button>
+            </div>
+            <form id="userForm" onsubmit="saveUser(event)">
+                <div class="form-group"><label>Full name *</label><input type="text" id="userName" required></div>
+                <div class="form-group"><label>Username *</label><input type="text" id="userUsername" required></div>
+                <div class="form-group"><label>Password *</label><input type="password" id="userPassword" placeholder="Set temporary password" required></div>
+                <div class="form-group">
+                    <label>Role *</label>
+                    <select id="userRole"><option>Seller</option><option>Admin</option></select>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn-secondary" onclick="closeModal('userModal')">Cancel</button>
+                    <button type="submit" class="btn-primary">Save user</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Disable User Modal -->
+    <div id="disableModal" class="modal-overlay">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h3>Disable user?</h3>
+                <button class="modal-close" onclick="closeModal('disableModal')">✕</button>
+            </div>
+            <p><strong id="disableUserName"></strong> will be unable to sign in. Past sales stay in reports. You can enable this account again later.</p>
+            <div class="modal-footer">
+                <button class="btn-secondary" onclick="closeModal('disableModal')">Cancel</button>
+                <button class="btn-primary" style="background:#e74c3c;" onclick="confirmDisable()">Disable account</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Purchase Order Modal -->
+    <div id="poModal" class="modal-overlay">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h3>Create purchase order</h3>
+                <button class="modal-close" onclick="closeModal('poModal')">✕</button>
+            </div>
+            <form id="poForm" onsubmit="savePO(event)">
+                <div class="form-group">
+                    <label>Supplier *</label>
+                    <select><option>Luzon Food Supply</option></select>
+                </div>
+                <div class="form-group">
+                    <label>Expected delivery</label>
+                    <input type="date" value="2026-11-02">
+                </div>
+                <div class="form-group">
+                    <label>Ingredient & Quantity</label>
+                    <input type="text" placeholder="e.g. Fresh noodles - 10 kg">
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn-secondary" onclick="closeModal('poModal')">Cancel</button>
+                    <button type="submit" class="btn-primary">Create PO</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- MAKE SURE IT SAYS type="module" -->
+    <script type="module" src="admin_script.js"></script>
+</body>
+</html>

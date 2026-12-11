@@ -1,0 +1,65 @@
+body.sales-page-body {
+    background-color: var(--bg-gray) !important;
+    height: auto !important; 
+    min-height: 100vh;
+    overflow-y: auto !important; 
+    overflow-x: hidden;
+}
+
+
+body.sales-page-body .top-nav {
+    position: sticky;
+    top: 0;
+    z-index: 1000;
+}
+
+
+body.sales-page-body .sales-dashboard {
+    padding-bottom: 60px !important; 
+}
+
+
+.sales-dashboard {
+    padding: 30px;
+    max-width: 1200px;
+    margin: 0 auto;
+}
+
+.summary-cards {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 20px;
+    margin-bottom: 30px;
+}
+
+/* =========================================
+   MOBILE RESPONSIVENESS FOR SALES PAGE
+   ========================================= */
+   @media (max-width: 768px) {
+    /* 1. Stack the summary cards vertically */
+    .summary-cards {
+        grid-template-columns: 1fr !important;
+        gap: 15px !important;
+    }
+
+    /* 2. Adjust the dashboard padding */
+    .sales-dashboard {
+        padding: 15px !important;
+    }
+
+    /* 3. Fix the chart height */
+    .canvas-wrapper {
+        height: 250px !important;
+    }
+
+    /* 4. Make the table scroll horizontally */
+    .table-container {
+        padding: 10px !important;
+    }
+    .history-table th, 
+    .history-table td {
+        font-size: 12px !important;
+        padding: 8px !important;
+    }
+}
+

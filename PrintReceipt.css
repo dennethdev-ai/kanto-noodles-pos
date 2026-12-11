@@ -1,0 +1,56 @@
+/* Print Styles */
+@media print {
+    /* Hide everything */
+    body * {
+        visibility: hidden;
+    }
+    
+    /* Show only the receipt modal and its contents */
+    #receiptModal, #receiptModal * {
+        visibility: visible;
+    }
+    
+    /* Position the modal at the top left for printing */
+    #receiptModal {
+        position: absolute;
+        left: 0;
+        top: 0;
+        width: 100%;
+        height: 100%;
+        background: white;
+        display: block !important; /* Force display */
+        margin: 0;
+        padding: 0;
+    }
+
+    /* Remove overlay background and shadows */
+    .modal-overlay {
+        background: transparent;
+    }
+
+    .modal-content {
+        box-shadow: none;
+        border: none;
+        width: 100%;
+        max-width: 100%;
+        margin: 0;
+        padding: 20px;
+    }
+
+    /* Hide the action buttons in the receipt */
+    .modal-actions {
+        display: none !important;
+    }
+
+    /* Hide the success icon and message for a cleaner receipt */
+    .success-icon, .receipt-msg {
+        display: none !important;
+    }
+    
+    /* Adjust receipt details for print */
+    .receipt-details {
+        background: white;
+        border: 1px solid #ccc;
+    }
+}
+
