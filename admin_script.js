@@ -1,4 +1,4 @@
-
+```javascript
 import {
     initializeApp,
     getApp,
@@ -7,7 +7,8 @@ import {
 
 import {
     getAuth,
-    onAuthStateChanged
+    onAuthStateChanged,
+    signOut as firebaseSignOut
 } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-auth.js";
 
 import {
@@ -18,7 +19,8 @@ import {
     deleteDoc,
     doc,
     updateDoc,
-    onSnapshot
+    onSnapshot,
+    serverTimestamp
 } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
 
 // ================= FIREBASE CONFIG =================
@@ -45,6 +47,10 @@ document.addEventListener('DOMContentLoaded', () => {
     let salesData = [];
     let filteredReportSales = [];
 
+    let inventoryData = [];
+    let editingInventoryId = null;
+
+    // These sections remain local/demo data for now.
     let suppliersData = [
         {
             id: 1,
@@ -57,39 +63,8 @@ document.addEventListener('DOMContentLoaded', () => {
     ];
 
     let usersData = [
-        {
-            id: 1,
-            name: 'Ana Santos',
-            user: 'anas',
-            role: 'Admin',
-            status: 'Active'
-        },
-        {
-            id: 2,
-            name: 'Jose Dela Cruz',
-            user: 'josedc',
-            role: 'Seller',
-            status: 'Active'
-        }
-    ];
-
-    let inventoryData = [
-        {
-            id: 1,
-            name: 'Fresh noodles',
-            qty: 2,
-            unit: 'kg',
-            reorder: 5,
-            status: 'Low'
-        },
-        {
-            id: 2,
-            name: 'Pancit noodles',
-            qty: 3,
-            unit: 'kg',
-            reorder: 10,
-            status: 'Low'
-        }
+        { id: 1, name: 'Ana Santos', user: 'anas', role: 'Admin', status: 'Active' },
+        { id: 2, name: 'Jose Dela Cruz', user: 'josedc', role: 'Seller', status: 'Active' }
     ];
 
     let purchasesData = [
@@ -109,20 +84,13 @@ document.addEventListener('DOMContentLoaded', () => {
 
     function showToast(title, msg) {
         const toast = document.getElementById('toast');
-
         if (!toast) return;
 
-        const titleElement = document.getElementById('toastTitle');
-        const msgElement = document.getElementById('toastMsg');
-
-        if (titleElement) titleElement.innerText = title;
-        if (msgElement) msgElement.innerText = msg;
+        document.getElementById('toastTitle').innerText = title;
+        document.getElementById('toastMsg').innerText = msg;
 
         toast.classList.add('show');
-
-        setTimeout(() => {
-            toast.classList.remove('show');
-        }, 3000);
+        setTimeout(() => toast.classList.remove('show'), 3000);
     }
 
     function formatCurrency(amount) {
@@ -132,11 +100,20 @@ document.addEventListener('DOMContentLoaded', () => {
         });
     }
 
+    function escapeHTML(value) {
+        return String(value ?? '').replace(/[&<>"']/g, char => ({
+            '&': '&amp;',
+            '<': '&lt;',
+            '>': '&gt;',
+            '"': '&quot;',
+            "'": '&#039;'
+        })[char]);
+    }
+
     function getLocalDateKey(date) {
         const year = date.getFullYear();
         const month = String(date.getMonth() + 1).padStart(2, '0');
         const day = String(date.getDate()).padStart(2, '0');
-
         return `${year}-${month}-${day}`;
     }
 
@@ -148,7 +125,6 @@ document.addEventListener('DOMContentLoaded', () => {
         }
 
         const date = new Date(sale.createdAt);
-
         return isNaN(date.getTime()) ? null : date;
     }
 
@@ -164,7 +140,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const sidebarOverlay = document.getElementById('sidebarOverlay');
 
     if (menuToggle && sidebar && sidebarOverlay) {
-        menuToggle.addEventListener('click', (e) => {
+        menuToggle.addEventListener('click', e => {
             e.preventDefault();
             sidebar.classList.add('mobile-open');
             sidebarOverlay.classList.add('active');
@@ -185,18 +161,12 @@ document.addEventListener('DOMContentLoaded', () => {
         navItems.forEach(nav => nav.classList.remove('active'));
         slides.forEach(slide => slide.classList.remove('active'));
 
-        const selectedNav = document.querySelector(
-            `.nav-item[data-target="${targetId}"]`
-        );
+        document.querySelector(`.nav-item[data-target="${targetId}"]`)
+            ?.classList.add('active');
 
-        const selectedSlide = document.getElementById(targetId);
+        document.getElementById(targetId)?.classList.add('active');
 
-        if (selectedNav) selectedNav.classList.add('active');
-        if (selectedSlide) selectedSlide.classList.add('active');
-
-        if (targetId === 'sales') {
-            renderSalesReport();
-        }
+        if (targetId === 'sales') renderSalesReport();
 
         if (window.innerWidth <= 768 && sidebar && sidebarOverlay) {
             sidebar.classList.remove('mobile-open');
@@ -205,7 +175,7 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     navItems.forEach(item => {
-        item.addEventListener('click', (e) => {
+        item.addEventListener('click', e => {
             e.preventDefault();
             openPage(item.getAttribute('data-target'));
         });
@@ -215,141 +185,115 @@ document.addEventListener('DOMContentLoaded', () => {
 
     async function fetchProducts() {
         try {
-            const querySnapshot = await getDocs(collection(db, "products"));
+            const snapshot = await getDocs(collection(db, "products"));
 
-            productsData = querySnapshot.docs.map(productDoc => ({
-                id: productDoc.id,
-                ...productDoc.data()
+            productsData = snapshot.docs.map(item => ({
+                id: item.id,
+                ...item.data()
             }));
 
-            renderProducts();
+            applyProductFilters();
             renderDashboardAlerts();
 
             console.log("Products loaded:", productsData.length);
 
         } catch (error) {
             console.error("Error fetching products:", error);
-
-            showToast(
-                'Error',
-                'Unable to load products. Check Firebase permissions.'
-            );
+            showToast('Error', 'Unable to load products. Check Firebase permissions.');
         }
     }
 
-    function renderProducts(dataToRender = productsData) {
+    function renderProducts(data = productsData) {
         const tbody = document.getElementById('productsTableBody');
-
         if (!tbody) return;
 
         tbody.innerHTML = '';
 
-        if (dataToRender.length === 0) {
-            tbody.innerHTML = `
-                <tr>
-                    <td colspan="7" style="text-align:center;">
-                        No products found.
-                    </td>
-                </tr>
-            `;
+        if (!data.length) {
+            tbody.innerHTML = '<tr><td colspan="7" style="text-align:center;">No products found.</td></tr>';
             return;
         }
 
-        dataToRender.forEach(p => {
-            const skuDisplay = p.sku || 'N/A';
-            const stockValue = Number(p.stock) || 0;
-            const priceValue = Number(p.price) || 0;
+        data.forEach(p => {
+            const stock = Number(p.stock) || 0;
+            const price = Number(p.price) || 0;
 
-            let badge = '';
-
-            if (stockValue === 0) {
-                badge = '<span class="badge danger">Out of Stock</span>';
-            } else if (stockValue <= 10) {
-                badge = '<span class="badge warning">Low</span>';
-            } else {
-                badge = '<span class="badge success">Good</span>';
-            }
+            let badge = stock === 0
+                ? '<span class="badge danger">Out of Stock</span>'
+                : stock <= 10
+                    ? '<span class="badge warning">Low</span>'
+                    : '<span class="badge success">Good</span>';
 
             tbody.innerHTML += `
                 <tr>
-                    <td><strong>${p.name || ''}</strong></td>
-                    <td>${p.category || ''}</td>
-                    <td>${skuDisplay}</td>
-                    <td>₱${priceValue.toFixed(2)}</td>
-                    <td>${stockValue}</td>
+                    <td><strong>${escapeHTML(p.name)}</strong></td>
+                    <td>${escapeHTML(p.category)}</td>
+                    <td>${escapeHTML(p.sku || 'N/A')}</td>
+                    <td>₱${price.toFixed(2)}</td>
+                    <td>${stock}</td>
                     <td>${badge}</td>
                     <td>
-                        <button
-                            class="btn-secondary"
-                            style="padding:5px 10px; font-size:11px;"
-                            onclick="editProduct('${p.id}')">
-                            Edit
-                        </button>
-
-                        <button
-                            class="btn-secondary"
-                            style="padding:5px 10px; font-size:11px; color:red;"
-                            onclick='promptDeleteProduct("${p.id}", ${JSON.stringify(p.name || '')})'>
-                            Delete
-                        </button>
+                        <button class="btn-secondary"
+                            style="padding:5px 10px;font-size:11px;"
+                            onclick="editProduct('${p.id}')">Edit</button>
+                        <button class="btn-secondary"
+                            style="padding:5px 10px;font-size:11px;color:red;"
+                            onclick="promptDeleteProduct('${p.id}')">Delete</button>
                     </td>
                 </tr>
             `;
         });
     }
 
+    function applyProductFilters() {
+        const search = (document.getElementById('searchInput')?.value || '').toLowerCase().trim();
+        const category = document.getElementById('categoryFilter')?.value || 'All categories';
+
+        const filtered = productsData.filter(p => {
+            const name = (p.name || '').toLowerCase();
+            const sku = (p.sku || '').toLowerCase();
+
+            return (name.includes(search) || sku.includes(search)) &&
+                (category === 'All categories' || p.category === category);
+        });
+
+        renderProducts(filtered);
+    }
+
+    document.getElementById('searchInput')?.addEventListener('input', applyProductFilters);
+    document.getElementById('categoryFilter')?.addEventListener('change', applyProductFilters);
+
     // ================= DASHBOARD LOW STOCK =================
 
     function renderDashboardAlerts() {
-        const alertList = document.getElementById('dashboardLowStockList');
-        const countDisplay = document.getElementById('dashboardLowStockCount');
-        const descDisplay = document.getElementById('dashboardLowStockDesc');
+        const list = document.getElementById('dashboardLowStockList');
+        const count = document.getElementById('dashboardLowStockCount');
+        const desc = document.getElementById('dashboardLowStockDesc');
 
-        if (!alertList) return;
+        if (!list) return;
 
-        const lowStockProducts = productsData.filter(p => {
-            return (Number(p.stock) || 0) <= 10;
-        });
+        const low = productsData.filter(p => (Number(p.stock) || 0) <= 10);
 
-        if (countDisplay) {
-            countDisplay.innerText = lowStockProducts.length;
-        }
+        if (count) count.innerText = low.length;
+        if (desc) desc.innerText = low.length === 1
+            ? 'product needs attention'
+            : 'products need attention';
 
-        if (descDisplay) {
-            descDisplay.innerText =
-                lowStockProducts.length === 1
-                    ? 'product needs attention'
-                    : 'products need attention';
-        }
+        list.innerHTML = '';
 
-        alertList.innerHTML = '';
-
-        if (lowStockProducts.length === 0) {
-            alertList.innerHTML = `
-                <p class="text-light" style="font-size:13px;">
-                    All products have healthy stock levels.
-                </p>
-            `;
+        if (!low.length) {
+            list.innerHTML = '<p class="text-light" style="font-size:13px;">All products have healthy stock levels.</p>';
             return;
         }
 
-        lowStockProducts.forEach(p => {
-            const currentStock = Number(p.stock) || 0;
-            const badgeClass = currentStock <= 5 ? 'danger' : 'warning';
+        low.forEach(p => {
+            const stock = Number(p.stock) || 0;
+            const badge = stock <= 5 ? 'danger' : 'warning';
 
-            const stockText = currentStock === 0
-                ? 'Out of stock'
-                : `${currentStock} left`;
-
-            alertList.innerHTML += `
-                <div class="alert-item"
-                    style="display:flex; justify-content:space-between; margin-bottom:10px; font-size:13px;">
-
-                    <span>${p.name || ''}</span>
-
-                    <span class="badge ${badgeClass}">
-                        ${stockText}
-                    </span>
+            list.innerHTML += `
+                <div class="alert-item" style="display:flex;justify-content:space-between;margin-bottom:10px;font-size:13px;">
+                    <span>${escapeHTML(p.name)}</span>
+                    <span class="badge ${badge}">${stock === 0 ? 'Out of stock' : stock + ' left'}</span>
                 </div>
             `;
         });
@@ -358,65 +302,38 @@ document.addEventListener('DOMContentLoaded', () => {
     // ================= FIREBASE: SALES =================
 
     function listenToSales() {
-        onSnapshot(
-            collection(db, "sales"),
+        onSnapshot(collection(db, "sales"), snapshot => {
+            salesData = snapshot.docs.map(item => ({
+                id: item.id,
+                ...item.data()
+            }));
 
-            snapshot => {
-                salesData = snapshot.docs.map(saleDoc => ({
-                    id: saleDoc.id,
-                    ...saleDoc.data()
-                }));
+            console.log("Sales loaded:", salesData.length);
+            renderSalesDashboard();
+            renderSalesReport();
 
-                console.log("Sales loaded:", salesData.length);
-
-                renderSalesDashboard();
-                renderSalesReport();
-            },
-
-            error => {
-                console.error("Sales listener error:", error);
-
-                showToast(
-                    'Sales loading failed',
-                    'Check Firebase Rules and admin access.'
-                );
-            }
-        );
+        }, error => {
+            console.error("Sales listener error:", error);
+            showToast('Sales loading failed', 'Check Firebase Rules and admin access.');
+        });
     }
-
-    // ================= DASHBOARD SALES TODAY =================
 
     function renderSalesDashboard() {
         const todayKey = getLocalDateKey(new Date());
 
-        const todaySales = salesData.filter(sale => {
-            return getSaleDateKey(sale) === todayKey;
-        });
+        const todaySales = salesData.filter(sale => getSaleDateKey(sale) === todayKey);
 
-        const totalSales = todaySales.reduce((sum, sale) => {
-            return sum + (Number(sale.total) || 0);
-        }, 0);
+        const total = todaySales.reduce((sum, sale) => sum + (Number(sale.total) || 0), 0);
+        const cards = document.querySelectorAll('#dashboard .dashboard-grid .stat-card');
 
-        const totalOrders = todaySales.length;
-
-        const dashboardCards = document.querySelectorAll(
-            '#dashboard .dashboard-grid .stat-card'
-        );
-
-        if (dashboardCards[0]) {
-            const value = dashboardCards[0].querySelector('.stat-value');
-            const desc = dashboardCards[0].querySelector('.stat-desc');
-
-            if (value) value.innerText = formatCurrency(totalSales);
-            if (desc) desc.innerText = `${totalOrders} transactions`;
+        if (cards[0]) {
+            cards[0].querySelector('.stat-value').innerText = formatCurrency(total);
+            cards[0].querySelector('.stat-desc').innerText = `${todaySales.length} transactions`;
         }
 
-        if (dashboardCards[1]) {
-            const value = dashboardCards[1].querySelector('.stat-value');
-            const desc = dashboardCards[1].querySelector('.stat-desc');
-
-            if (value) value.innerText = totalOrders;
-            if (desc) desc.innerText = 'completed orders';
+        if (cards[1]) {
+            cards[1].querySelector('.stat-value').innerText = todaySales.length;
+            cards[1].querySelector('.stat-desc').innerText = 'completed orders';
         }
 
         const productSales = {};
@@ -426,224 +343,136 @@ document.addEventListener('DOMContentLoaded', () => {
 
             sale.items.forEach(item => {
                 const name = item.name || 'Unknown product';
-                const quantity = Number(item.qty) || 0;
-
-                productSales[name] = (productSales[name] || 0) + quantity;
+                productSales[name] = (productSales[name] || 0) + (Number(item.qty) || 0);
             });
         });
 
-        let topSeller = 'No sales yet';
-        let topQuantity = 0;
+        let topName = 'No sales yet';
+        let topQty = 0;
 
-        Object.entries(productSales).forEach(([name, quantity]) => {
-            if (quantity > topQuantity) {
-                topSeller = name;
-                topQuantity = quantity;
+        Object.entries(productSales).forEach(([name, qty]) => {
+            if (qty > topQty) {
+                topName = name;
+                topQty = qty;
             }
         });
 
-        if (dashboardCards[3]) {
-            const value = dashboardCards[3].querySelector('.stat-value');
-            const desc = dashboardCards[3].querySelector('.stat-desc');
-
-            if (value) value.innerText = topSeller;
-
-            if (desc) {
-                desc.innerText = topQuantity > 0
-                    ? `${topQuantity} sold today`
-                    : 'No products sold today';
-            }
+        if (cards[3]) {
+            cards[3].querySelector('.stat-value').innerText = topName;
+            cards[3].querySelector('.stat-desc').innerText =
+                topQty ? `${topQty} sold today` : 'No products sold today';
         }
 
         renderDailySalesChart();
     }
 
-    // ================= LAST 7 DAYS SALES CHART =================
-
     function renderDailySalesChart() {
-        const bars = document.querySelectorAll(
-            '#dashboard .bar-chart .bar'
-        );
-
+        const bars = document.querySelectorAll('#dashboard .bar-chart .bar');
         if (!bars.length) return;
 
-        const dailyTotals = [];
+        const days = [];
         const today = new Date();
 
         for (let i = 6; i >= 0; i--) {
             const date = new Date(today);
             date.setDate(today.getDate() - i);
-
-            const dateKey = getLocalDateKey(date);
+            const key = getLocalDateKey(date);
 
             const total = salesData
-                .filter(sale => getSaleDateKey(sale) === dateKey)
-                .reduce((sum, sale) => {
-                    return sum + (Number(sale.total) || 0);
-                }, 0);
+                .filter(sale => getSaleDateKey(sale) === key)
+                .reduce((sum, sale) => sum + (Number(sale.total) || 0), 0);
 
-            dailyTotals.push({
-                label: date.toLocaleDateString('en-US', {
-                    weekday: 'short'
-                }),
+            days.push({
+                label: date.toLocaleDateString('en-US', { weekday: 'short' }),
                 total
             });
         }
 
-        const maxTotal = Math.max(
-            ...dailyTotals.map(day => day.total),
-            0
-        );
+        const max = Math.max(...days.map(day => day.total), 0);
 
         bars.forEach((bar, index) => {
-            const day = dailyTotals[index];
-
+            const day = days[index];
             if (!day) return;
 
-            const height = maxTotal > 0
-                ? (day.total / maxTotal) * 100
-                : 0;
-
-            bar.style.height = `${height}%`;
-
+            bar.style.height = max ? `${(day.total / max) * 100}%` : '0%';
             const label = bar.querySelector('span');
-
             if (label) label.innerText = day.label;
-
             bar.title = `${day.label}: ${formatCurrency(day.total)}`;
         });
     }
 
-    // ================= SALES REPORT DATE FILTER =================
+    // ================= SALES REPORT =================
 
     const salesSection = document.getElementById('sales');
-
-    const reportDateInputs = salesSection
-        ? salesSection.querySelectorAll('.filters-row input[type="date"]')
-        : [];
-
-    const reportApplyButton = salesSection
-        ? salesSection.querySelector('.filters-row .btn-secondary')
-        : null;
-
-    const reportExportButton = salesSection
-        ? salesSection.querySelector('.slide-header .btn-primary')
-        : null;
-
-    const reportFromInput = reportDateInputs[0];
-    const reportToInput = reportDateInputs[1];
+    const dateInputs = salesSection?.querySelectorAll('.filters-row input[type="date"]') || [];
+    const reportFromInput = dateInputs[0];
+    const reportToInput = dateInputs[1];
+    const reportApplyButton = salesSection?.querySelector('.filters-row .btn-secondary');
+    const reportExportButton = salesSection?.querySelector('.slide-header .btn-primary');
 
     function initializeReportDates() {
         if (!reportFromInput || !reportToInput) return;
 
         const today = new Date();
+        const first = new Date(today.getFullYear(), today.getMonth(), 1);
 
-        const firstDay = new Date(
-            today.getFullYear(),
-            today.getMonth(),
-            1
-        );
-
-        reportFromInput.value = getLocalDateKey(firstDay);
+        reportFromInput.value = getLocalDateKey(first);
         reportToInput.value = getLocalDateKey(today);
     }
 
     function renderSalesReport() {
         if (!reportFromInput || !reportToInput) return;
 
-        const fromDate = reportFromInput.value;
-        const toDate = reportToInput.value;
+        const from = reportFromInput.value;
+        const to = reportToInput.value;
 
-        if (!fromDate || !toDate) return;
-
-        if (fromDate > toDate) {
+        if (!from || !to || from > to) {
             filteredReportSales = [];
-
-            const salesDisplay = document.getElementById('reportTotalSales');
-            const transactionsDisplay = document.getElementById('reportTotalTxns');
-
-            if (salesDisplay) salesDisplay.innerText = formatCurrency(0);
-            if (transactionsDisplay) transactionsDisplay.innerText = '0';
-
+            document.getElementById('reportTotalSales').innerText = formatCurrency(0);
+            document.getElementById('reportTotalTxns').innerText = '0';
             return;
         }
 
         filteredReportSales = salesData.filter(sale => {
-            const saleDate = getSaleDateKey(sale);
-            return saleDate && saleDate >= fromDate && saleDate <= toDate;
+            const date = getSaleDateKey(sale);
+            return date && date >= from && date <= to;
         });
 
-        const totalSales = filteredReportSales.reduce((sum, sale) => {
-            return sum + (Number(sale.total) || 0);
-        }, 0);
+        const total = filteredReportSales.reduce((sum, sale) => sum + (Number(sale.total) || 0), 0);
 
-        const totalTransactions = filteredReportSales.length;
-
-        const salesDisplay = document.getElementById('reportTotalSales');
-        const transactionsDisplay = document.getElementById('reportTotalTxns');
-
-        if (salesDisplay) {
-            salesDisplay.innerText = formatCurrency(totalSales);
-        }
-
-        if (transactionsDisplay) {
-            transactionsDisplay.innerText = totalTransactions;
-        }
+        document.getElementById('reportTotalSales').innerText = formatCurrency(total);
+        document.getElementById('reportTotalTxns').innerText = filteredReportSales.length;
     }
 
-    if (reportApplyButton) {
-        reportApplyButton.addEventListener('click', () => {
-            if (
-                reportFromInput &&
-                reportToInput &&
-                reportFromInput.value > reportToInput.value
-            ) {
-                showToast(
-                    'Invalid date range',
-                    'The From date must not be later than the To date.'
-                );
-                return;
-            }
+    reportApplyButton?.addEventListener('click', () => {
+        if (reportFromInput.value > reportToInput.value) {
+            showToast('Invalid date range', 'The From date must not be later than the To date.');
+            return;
+        }
 
-            renderSalesReport();
-
-            showToast(
-                'Report updated',
-                'Sales report has been filtered successfully.'
-            );
-        });
-    }
-
-    // ================= EXPORT SALES CSV =================
+        renderSalesReport();
+        showToast('Report updated', 'Sales report has been filtered successfully.');
+    });
 
     function exportSalesCSV() {
         if (!filteredReportSales.length) {
-            showToast(
-                'No sales records',
-                'There are no transactions in the selected date range.'
-            );
+            showToast('No sales records', 'There are no transactions in the selected date range.');
             return;
         }
 
         const headers = [
-            'Order ID',
-            'Date',
-            'Cashier Email',
-            'Payment Method',
-            'Order Type',
-            'Items',
-            'Subtotal',
-            'Discount',
-            'Total'
+            'Order ID', 'Date', 'Cashier Email', 'Payment Method',
+            'Order Type', 'Items', 'Subtotal', 'Discount', 'Total'
         ];
+
+        function csv(value) {
+            return `"${String(value ?? '').replace(/"/g, '""')}"`;
+        }
 
         const rows = filteredReportSales.map(sale => {
             const date = getSaleDate(sale);
-
-            const itemNames = Array.isArray(sale.items)
-                ? sale.items.map(item => {
-                    return `${item.name || 'Item'} x${Number(item.qty) || 0}`;
-                }).join('; ')
+            const items = Array.isArray(sale.items)
+                ? sale.items.map(item => `${item.name || 'Item'} x${Number(item.qty) || 0}`).join('; ')
                 : '';
 
             return [
@@ -652,28 +481,19 @@ document.addEventListener('DOMContentLoaded', () => {
                 sale.cashierEmail || '',
                 sale.paymentMethod || '',
                 sale.orderType || '',
-                itemNames,
+                items,
                 Number(sale.subtotal) || 0,
                 Number(sale.discount) || 0,
                 Number(sale.total) || 0
             ];
         });
 
-        function escapeCSV(value) {
-            const text = String(value ?? '');
-            return `"${text.replace(/"/g, '""')}"`;
-        }
-
-        const csvContent = [
-            headers.map(escapeCSV).join(','),
-            ...rows.map(row => row.map(escapeCSV).join(','))
+        const content = [
+            headers.map(csv).join(','),
+            ...rows.map(row => row.map(csv).join(','))
         ].join('\n');
 
-        const blob = new Blob(
-            ['\uFEFF' + csvContent],
-            { type: 'text/csv;charset=utf-8;' }
-        );
-
+        const blob = new Blob(['\uFEFF' + content], { type: 'text/csv;charset=utf-8;' });
         const url = URL.createObjectURL(blob);
         const link = document.createElement('a');
 
@@ -682,50 +502,191 @@ document.addEventListener('DOMContentLoaded', () => {
 
         document.body.appendChild(link);
         link.click();
-        document.body.removeChild(link);
-
+        link.remove();
         URL.revokeObjectURL(url);
 
-        showToast(
-            'CSV exported',
-            'Your sales report has been downloaded.'
-        );
+        showToast('CSV exported', 'Your sales report has been downloaded.');
     }
 
-    if (reportExportButton) {
-        reportExportButton.addEventListener('click', exportSalesCSV);
+    reportExportButton?.addEventListener('click', exportSalesCSV);
+
+    // =====================================================
+    // FIRESTORE INVENTORY - ADD / EDIT / DELETE / SEARCH
+    // =====================================================
+
+    function getInventoryStatus(item) {
+        const qty = Number(item.qty) || 0;
+        const reorder = Number(item.reorder) || 0;
+
+        if (qty <= 0) return 'Out';
+        if (qty <= reorder) return 'Low';
+        return 'Good';
     }
 
-    // ================= MOCK TABLES =================
+    function listenToInventory() {
+        onSnapshot(collection(db, "inventory"), snapshot => {
+            inventoryData = snapshot.docs.map(itemDoc => ({
+                id: itemDoc.id,
+                ...itemDoc.data()
+            }));
 
-    function renderInventory() {
+            renderInventory();
+            console.log("Inventory loaded:", inventoryData.length);
+
+        }, error => {
+            console.error("Inventory listener error:", error);
+            showToast('Inventory loading failed', 'Check Firestore Rules and admin access.');
+        });
+    }
+
+    function renderInventory(data = inventoryData) {
         const tbody = document.getElementById('inventoryTableBody');
         if (!tbody) return;
 
         tbody.innerHTML = '';
 
-        inventoryData.forEach(i => {
-            const badge = i.status === 'Low'
-                ? '<span class="badge danger">Low stock</span>'
-                : '<span class="badge success">OK</span>';
+        if (!data.length) {
+            tbody.innerHTML = `
+                <tr>
+                    <td colspan="6" style="text-align:center;">No inventory items found.</td>
+                </tr>
+            `;
+            return;
+        }
+
+        data.forEach(item => {
+            const status = getInventoryStatus(item);
+
+            let badge = status === 'Out'
+                ? '<span class="badge danger">Out of stock</span>'
+                : status === 'Low'
+                    ? '<span class="badge warning">Low stock</span>'
+                    : '<span class="badge success">Good</span>';
 
             tbody.innerHTML += `
                 <tr>
-                    <td><strong>${i.name}</strong></td>
-                    <td>${i.qty}</td>
-                    <td>${i.unit}</td>
-                    <td>${i.reorder}</td>
+                    <td><strong>${escapeHTML(item.name)}</strong></td>
+                    <td>${Number(item.qty) || 0}</td>
+                    <td>${escapeHTML(item.unit || '')}</td>
+                    <td>${Number(item.reorder) || 0}</td>
                     <td>${badge}</td>
                     <td>
                         <button class="btn-secondary"
-                            style="padding:5px 10px; font-size:11px;">
-                            Edit
-                        </button>
+                            style="padding:5px 10px;font-size:11px;"
+                            onclick="editInventory('${item.id}')">Edit</button>
+                        <button class="btn-secondary"
+                            style="padding:5px 10px;font-size:11px;color:red;"
+                            onclick="deleteInventory('${item.id}')">Delete</button>
                     </td>
                 </tr>
             `;
         });
     }
+
+    function applyInventoryFilters() {
+        const search = (document.getElementById('inventorySearch')?.value || '')
+            .toLowerCase().trim();
+
+        const filter = document.getElementById('inventoryFilter')?.value || 'All';
+
+        const filtered = inventoryData.filter(item => {
+            const matchesSearch = (item.name || '').toLowerCase().includes(search);
+            const matchesStatus = filter === 'All' || getInventoryStatus(item) === filter;
+            return matchesSearch && matchesStatus;
+        });
+
+        renderInventory(filtered);
+    }
+
+    document.getElementById('inventorySearch')
+        ?.addEventListener('input', applyInventoryFilters);
+
+    document.getElementById('inventoryFilter')
+        ?.addEventListener('change', applyInventoryFilters);
+
+    window.openInventoryModal = function() {
+        editingInventoryId = null;
+
+        document.getElementById('inventoryModalTitle').innerText = 'Add ingredient';
+        document.getElementById('inventoryForm').reset();
+        document.getElementById('inventoryModal').classList.add('active');
+    };
+
+    window.editInventory = function(id) {
+        const item = inventoryData.find(x => x.id === id);
+        if (!item) return;
+
+        editingInventoryId = id;
+
+        document.getElementById('inventoryModalTitle').innerText = 'Edit ingredient';
+        document.getElementById('invName').value = item.name || '';
+        document.getElementById('invQty').value = Number(item.qty) || 0;
+        document.getElementById('invUnit').value = item.unit || 'kg';
+        document.getElementById('invReorder').value = Number(item.reorder) || 0;
+
+        document.getElementById('inventoryModal').classList.add('active');
+    };
+
+    window.saveInventory = async function(event) {
+        event.preventDefault();
+
+        const name = document.getElementById('invName').value.trim();
+        const qty = Number(document.getElementById('invQty').value);
+        const unit = document.getElementById('invUnit').value;
+        const reorder = Number(document.getElementById('invReorder').value);
+
+        if (!name || !Number.isFinite(qty) || !Number.isFinite(reorder) ||
+            qty < 0 || reorder < 0) {
+            showToast('Invalid input', 'Please enter valid ingredient details and quantities.');
+            return;
+        }
+
+        const inventoryItem = {
+            name,
+            qty,
+            unit,
+            reorder,
+            updatedAt: serverTimestamp()
+        };
+
+        try {
+            if (editingInventoryId) {
+                await updateDoc(doc(db, "inventory", editingInventoryId), inventoryItem);
+                showToast('Ingredient updated', 'Inventory changes were saved.');
+            } else {
+                inventoryItem.createdAt = serverTimestamp();
+                await addDoc(collection(db, "inventory"), inventoryItem);
+                showToast('Ingredient added', 'New ingredient was saved to Firestore.');
+            }
+
+            closeModal('inventoryModal');
+
+        } catch (error) {
+            console.error("Error saving inventory:", error);
+            showToast('Save failed', 'Could not save ingredient. Check Firebase Rules.');
+        }
+    };
+
+    window.deleteInventory = async function(id) {
+        const item = inventoryData.find(x => x.id === id);
+        if (!item) return;
+
+        const confirmed = confirm(`Delete "${item.name}" from inventory?`);
+        if (!confirmed) return;
+
+        try {
+            await deleteDoc(doc(db, "inventory", id));
+            showToast('Ingredient deleted', `${item.name} was removed from inventory.`);
+        } catch (error) {
+            console.error("Error deleting inventory:", error);
+            showToast('Delete failed', 'Could not delete ingredient. Check Firebase Rules.');
+        }
+    };
+
+    document.getElementById('inventoryForm')
+        ?.addEventListener('submit', window.saveInventory);
+
+    // ================= MOCK TABLES =================
 
     function renderPurchases() {
         const tbody = document.getElementById('purchasesTableBody');
@@ -740,17 +701,12 @@ document.addEventListener('DOMContentLoaded', () => {
 
             tbody.innerHTML += `
                 <tr>
-                    <td><strong>${p.id}</strong></td>
-                    <td>${p.supplier}</td>
-                    <td>${p.amount}</td>
+                    <td><strong>${escapeHTML(p.id)}</strong></td>
+                    <td>${escapeHTML(p.supplier)}</td>
+                    <td>${escapeHTML(p.amount)}</td>
                     <td>${badge}</td>
-                    <td>${p.date}</td>
-                    <td>
-                        <button class="btn-secondary"
-                            style="padding:5px 10px; font-size:11px;">
-                            View
-                        </button>
-                    </td>
+                    <td>${escapeHTML(p.date)}</td>
+                    <td><button class="btn-secondary" style="padding:5px 10px;font-size:11px;">View</button></td>
                 </tr>
             `;
         });
@@ -765,19 +721,15 @@ document.addEventListener('DOMContentLoaded', () => {
         suppliersData.forEach(s => {
             tbody.innerHTML += `
                 <tr>
-                    <td><strong>${s.name}</strong></td>
-                    <td>${s.contact}</td>
-                    <td>${s.email}</td>
-                    <td>${s.phone}</td>
-                    <td>
-                        <span class="badge success">${s.status}</span>
-                    </td>
+                    <td><strong>${escapeHTML(s.name)}</strong></td>
+                    <td>${escapeHTML(s.contact)}</td>
+                    <td>${escapeHTML(s.email)}</td>
+                    <td>${escapeHTML(s.phone)}</td>
+                    <td><span class="badge success">${escapeHTML(s.status)}</span></td>
                     <td>
                         <button class="btn-secondary"
-                            style="padding:5px 10px; font-size:11px;"
-                            onclick="editSupplier(${s.id})">
-                            Edit
-                        </button>
+                            style="padding:5px 10px;font-size:11px;"
+                            onclick="editSupplier(${s.id})">Edit</button>
                     </td>
                 </tr>
             `;
@@ -795,27 +747,21 @@ document.addEventListener('DOMContentLoaded', () => {
                 ? '<span class="badge success">Active</span>'
                 : '<span class="badge danger">Disabled</span>';
 
-            const disableBtn = u.status === 'Active'
-                ? `<button class="btn-secondary"
-                    style="padding:5px 10px; font-size:11px;"
-                    onclick='promptDisableUser(${u.id}, ${JSON.stringify(u.name)})'>
-                    Disable
-                   </button>`
+            const disableButton = u.status === 'Active'
+                ? `<button class="btn-secondary" style="padding:5px 10px;font-size:11px;"
+                    onclick="promptDisableUser(${u.id})">Disable</button>`
                 : '';
 
             tbody.innerHTML += `
                 <tr>
-                    <td><strong>${u.name}</strong></td>
-                    <td>${u.user}</td>
-                    <td>${u.role}</td>
+                    <td><strong>${escapeHTML(u.name)}</strong></td>
+                    <td>${escapeHTML(u.user)}</td>
+                    <td>${escapeHTML(u.role)}</td>
                     <td>${badge}</td>
                     <td>
-                        <button class="btn-secondary"
-                            style="padding:5px 10px; font-size:11px;"
-                            onclick="editUser(${u.id})">
-                            Edit
-                        </button>
-                        ${disableBtn}
+                        <button class="btn-secondary" style="padding:5px 10px;font-size:11px;"
+                            onclick="editUser(${u.id})">Edit</button>
+                        ${disableButton}
                     </td>
                 </tr>
             `;
@@ -825,23 +771,16 @@ document.addEventListener('DOMContentLoaded', () => {
     // ================= INITIALIZE =================
 
     initializeReportDates();
-
-    renderInventory();
     renderPurchases();
     renderSuppliers();
     renderUsers();
 
-    // Wait for Firebase Authentication before reading Firestore
-    onAuthStateChanged(auth, (user) => {
-
+    // Wait for Firebase Authentication before accessing Firestore.
+    onAuthStateChanged(auth, user => {
         if (!user) {
             console.error("No Firebase authenticated user found.");
 
-            showToast(
-                'Login required',
-                'Please sign in again using your Admin account.'
-            );
-
+            showToast('Login required', 'Please sign in again using your Admin account.');
             return;
         }
 
@@ -849,23 +788,20 @@ document.addEventListener('DOMContentLoaded', () => {
 
         fetchProducts();
         listenToSales();
-
+        listenToInventory();
     });
 
     // ================= MODAL CONTROLS =================
 
-    window.closeModal = function(modalId) {
-        const modal = document.getElementById(modalId);
-
-        if (modal) {
-            modal.classList.remove('active');
-        }
+    window.closeModal = function(id) {
+        document.getElementById(id)?.classList.remove('active');
     };
 
     // ================= PRODUCTS =================
 
     window.openProductModal = function() {
         actionType = 'add';
+        currentId = null;
 
         document.getElementById('productModalTitle').innerText = 'Add product';
         document.getElementById('productForm').reset();
@@ -873,11 +809,11 @@ document.addEventListener('DOMContentLoaded', () => {
     };
 
     window.editProduct = function(id) {
-        actionType = 'edit';
-        currentId = id;
-
         const p = productsData.find(x => x.id === id);
         if (!p) return;
+
+        actionType = 'edit';
+        currentId = id;
 
         document.getElementById('productModalTitle').innerText = 'Edit product';
         document.getElementById('prodName').value = p.name || '';
@@ -893,32 +829,28 @@ document.addEventListener('DOMContentLoaded', () => {
     window.saveProduct = async function(e) {
         e.preventDefault();
 
-        const pData = {
+        const data = {
             name: document.getElementById('prodName').value.trim(),
-            price: parseFloat(document.getElementById('prodPrice').value),
+            price: Number(document.getElementById('prodPrice').value),
             sku: document.getElementById('prodSku').value.trim(),
             category: document.getElementById('prodCategory').value,
-            stock: parseInt(document.getElementById('prodStock').value) || 0,
+            stock: Number(document.getElementById('prodStock').value),
             available: document.getElementById('prodAvailable').checked
         };
 
+        if (!data.name || !data.sku || !Number.isFinite(data.price) ||
+            !Number.isFinite(data.stock) || data.price < 0 || data.stock < 0) {
+            showToast('Invalid product', 'Please check the product details and values.');
+            return;
+        }
+
         try {
             if (actionType === 'add') {
-                await addDoc(collection(db, "products"), pData);
-
-                showToast(
-                    'Product added',
-                    'The product was saved to the database.'
-                );
-
+                await addDoc(collection(db, "products"), data);
+                showToast('Product added', 'The product was saved to the database.');
             } else {
-                const productRef = doc(db, "products", currentId);
-                await updateDoc(productRef, pData);
-
-                showToast(
-                    'Product updated',
-                    'The product changes were saved.'
-                );
+                await updateDoc(doc(db, "products", currentId), data);
+                showToast('Product updated', 'The product changes were saved.');
             }
 
             closeModal('productModal');
@@ -930,32 +862,34 @@ document.addEventListener('DOMContentLoaded', () => {
         }
     };
 
-    window.promptDeleteProduct = function(id, name) {
+    window.promptDeleteProduct = function(id) {
         currentId = id;
+        const product = productsData.find(p => p.id === id);
 
-        document.getElementById('deleteItemName').innerText = name;
+        document.getElementById('deleteItemName').innerText = product?.name || '';
         document.getElementById('deleteModal').classList.add('active');
     };
 
     window.confirmDelete = async function() {
+        if (!currentId) return;
+
         try {
             await deleteDoc(doc(db, "products", currentId));
-
             closeModal('deleteModal');
+            currentId = null;
             await fetchProducts();
 
-            showToast(
-                'Product deleted',
-                'Product has been removed from the database.'
-            );
-
+            showToast('Product deleted', 'Product has been removed from the database.');
         } catch (error) {
             console.error("Error deleting product:", error);
             showToast('Error', 'Failed to delete product.');
         }
     };
 
-    // ================= SUPPLIERS (MOCK) =================
+    document.getElementById('productForm')
+        ?.addEventListener('submit', window.saveProduct);
+
+    // ================= SUPPLIERS (LOCAL DEMO) =================
 
     window.openSupplierModal = function() {
         actionType = 'add';
@@ -979,61 +913,52 @@ document.addEventListener('DOMContentLoaded', () => {
         document.getElementById('supPhone').value = s.phone;
         document.getElementById('supEmail').value = s.email;
         document.getElementById('phoneError').style.display = 'none';
-
         document.getElementById('supplierModal').classList.add('active');
     };
 
     window.saveSupplier = function(e) {
         e.preventDefault();
 
-        const phone = document.getElementById('supPhone').value;
+        const phone = document.getElementById('supPhone').value.trim();
 
-        if (phone.length < 11) {
+        if (!/^09\d{9}$/.test(phone)) {
             document.getElementById('phoneError').style.display = 'block';
             return;
         }
 
-        const sData = {
-            name: document.getElementById('supName').value,
-            contact: document.getElementById('supContact').value,
+        const data = {
+            name: document.getElementById('supName').value.trim(),
+            contact: document.getElementById('supContact').value.trim(),
             phone,
-            email: document.getElementById('supEmail').value,
+            email: document.getElementById('supEmail').value.trim(),
             status: 'Active'
         };
 
         if (actionType === 'add') {
-            sData.id = Date.now();
-            suppliersData.push(sData);
-
-            showToast(
-                'Supplier saved',
-                'Contact is ready to use for purchase orders.'
-            );
-
+            data.id = Date.now();
+            suppliersData.push(data);
+            showToast('Supplier saved', 'Supplier added locally.');
         } else {
             const index = suppliersData.findIndex(x => x.id === currentId);
-
-            if (index !== -1) {
-                suppliersData[index] = {
-                    ...suppliersData[index],
-                    ...sData
-                };
-            }
-
-            showToast('Supplier updated', 'Supplier details saved.');
+            if (index !== -1) suppliersData[index] = { ...suppliersData[index], ...data };
+            showToast('Supplier updated', 'Supplier details saved locally.');
         }
 
         closeModal('supplierModal');
         renderSuppliers();
     };
 
-    // ================= USERS (MOCK) =================
+    document.getElementById('supplierForm')
+        ?.addEventListener('submit', window.saveSupplier);
+
+    // ================= USERS (LOCAL DEMO) =================
 
     window.openUserModal = function() {
         actionType = 'add';
 
         document.getElementById('userModalTitle').innerText = 'Add user';
         document.getElementById('userForm').reset();
+        document.getElementById('userPassword').required = true;
         document.getElementById('userModal').classList.add('active');
     };
 
@@ -1048,67 +973,57 @@ document.addEventListener('DOMContentLoaded', () => {
         document.getElementById('userName').value = u.name;
         document.getElementById('userUsername').value = u.user;
         document.getElementById('userRole').value = u.role;
-
+        document.getElementById('userPassword').value = '';
+        document.getElementById('userPassword').required = false;
         document.getElementById('userModal').classList.add('active');
     };
 
     window.saveUser = function(e) {
         e.preventDefault();
 
-        const uData = {
-            name: document.getElementById('userName').value,
-            user: document.getElementById('userUsername').value,
+        const data = {
+            name: document.getElementById('userName').value.trim(),
+            user: document.getElementById('userUsername').value.trim(),
             role: document.getElementById('userRole').value,
             status: 'Active'
         };
 
         if (actionType === 'add') {
-            uData.id = Date.now();
-            usersData.push(uData);
-
-            showToast('User saved', 'A new account has been created.');
-
+            data.id = Date.now();
+            usersData.push(data);
+            showToast('User saved', 'Demo user added locally.');
         } else {
             const index = usersData.findIndex(x => x.id === currentId);
-
-            if (index !== -1) {
-                usersData[index] = {
-                    ...usersData[index],
-                    ...uData
-                };
-            }
-
-            showToast('User saved', 'User details have been updated.');
+            if (index !== -1) usersData[index] = { ...usersData[index], ...data };
+            showToast('User updated', 'Demo user details updated locally.');
         }
 
         closeModal('userModal');
         renderUsers();
     };
 
-    window.promptDisableUser = function(id, name) {
-        currentId = id;
+    document.getElementById('userForm')
+        ?.addEventListener('submit', window.saveUser);
 
-        document.getElementById('disableUserName').innerText = name;
+    window.promptDisableUser = function(id) {
+        currentId = id;
+        const user = usersData.find(x => x.id === id);
+
+        document.getElementById('disableUserName').innerText = user?.name || '';
         document.getElementById('disableModal').classList.add('active');
     };
 
     window.confirmDisable = function() {
         const index = usersData.findIndex(x => x.id === currentId);
 
-        if (index !== -1) {
-            usersData[index].status = 'Disabled';
-        }
+        if (index !== -1) usersData[index].status = 'Disabled';
 
         closeModal('disableModal');
         renderUsers();
-
-        showToast(
-            'Account disabled',
-            'This demo user has been disabled locally.'
-        );
+        showToast('Account disabled', 'Demo user disabled locally.');
     };
 
-    // ================= PURCHASE ORDERS (MOCK) =================
+    // ================= PURCHASE ORDERS (LOCAL DEMO) =================
 
     window.openPOModal = function() {
         document.getElementById('poForm').reset();
@@ -1119,113 +1034,70 @@ document.addEventListener('DOMContentLoaded', () => {
         e.preventDefault();
 
         const newPO = {
-            id: `PO-${Math.floor(Math.random() * 1000)}`,
-            supplier: 'Luzon Food Supply',
-            amount: '₱1,300.00',
+            id: `PO-${Date.now().toString().slice(-6)}`,
+            supplier: document.getElementById('poSupplier').value,
+            amount: '₱0.00',
             status: 'Pending',
-            date: new Date().toLocaleDateString('en-GB', {
-                day: '2-digit',
-                month: 'short',
-                year: 'numeric'
-            })
+            date: document.getElementById('poDate').value || new Date().toLocaleDateString('en-GB'),
+            ingredient: document.getElementById('poIngredient').value.trim()
         };
 
         purchasesData.unshift(newPO);
-
         closeModal('poModal');
         renderPurchases();
 
-        showToast(
-            'PO Created',
-            `${newPO.id} created and saved as pending.`
-        );
+        showToast('PO Created', `${newPO.id} created locally as pending.`);
     };
+
+    document.getElementById('poForm')
+        ?.addEventListener('submit', window.savePO);
 
     // ================= HEADER BUTTONS =================
 
-    document.querySelector('#products .btn-primary')
+    document.querySelector('#products .slide-header .btn-primary')
         ?.addEventListener('click', window.openProductModal);
 
-    document.querySelector('#suppliers .btn-primary')
+    document.querySelector('#inventory .slide-header .btn-primary')
+        ?.addEventListener('click', window.openInventoryModal);
+
+    document.querySelector('#suppliers .slide-header .btn-primary')
         ?.addEventListener('click', window.openSupplierModal);
 
-    document.querySelector('#users .btn-primary')
+    document.querySelector('#users .slide-header .btn-primary')
         ?.addEventListener('click', window.openUserModal);
 
-    document.querySelector('#purchases .btn-primary')
+    document.querySelector('#purchases .slide-header .btn-primary')
         ?.addEventListener('click', window.openPOModal);
 
-    document.querySelector('#inventory .btn-primary')
-        ?.addEventListener('click', () => {
-            showToast('Notice', 'Add ingredient form coming soon.');
-        });
-
     document.querySelector('#dashboard .slide-header .btn-primary')
-        ?.addEventListener('click', () => {
-            openPage('sales');
-        });
+        ?.addEventListener('click', () => openPage('sales'));
 
     // ================= QUICK ACTIONS =================
 
-    const quickActionBtns = document.querySelectorAll(
-        '.quick-actions .action-buttons button'
-    );
+    const quickButtons = document.querySelectorAll('.quick-actions .action-buttons button');
 
-    if (quickActionBtns.length >= 3) {
-        quickActionBtns[0].addEventListener('click', () => {
+    if (quickButtons.length >= 3) {
+        quickButtons[0].addEventListener('click', () => {
             showToast('Notice', 'New order interface coming soon.');
         });
 
-        quickActionBtns[1].addEventListener('click', window.openProductModal);
-        quickActionBtns[2].addEventListener('click', window.openUserModal);
+        quickButtons[1].addEventListener('click', window.openProductModal);
+        quickButtons[2].addEventListener('click', window.openUserModal);
     }
 
     // ================= SIGN OUT =================
 
-    window.signOut = function() {
-        localStorage.removeItem('userRole');
-        localStorage.removeItem('userEmail');
-
-        window.location.href = 'login.html';
+    window.signOut = async function() {
+        try {
+            await firebaseSignOut(auth);
+            localStorage.removeItem('userRole');
+            localStorage.removeItem('userEmail');
+            window.location.href = 'login.html';
+        } catch (error) {
+            console.error("Sign out error:", error);
+            showToast('Sign out failed', 'Please try again.');
+        }
     };
 
-    // ================= PRODUCT FORM =================
-
-    document.getElementById('productForm')
-        ?.addEventListener('submit', window.saveProduct);
-
-    // ================= SEARCH & FILTER =================
-
-    const searchInput = document.getElementById('searchInput');
-    const categoryFilter = document.getElementById('categoryFilter');
-
-    function applyFilters() {
-        if (!searchInput || !categoryFilter) return;
-
-        const searchTerm = searchInput.value.toLowerCase().trim();
-        const selectedCategory = categoryFilter.value;
-
-        const filteredData = productsData.filter(p => {
-            const productName = (p.name || '').toLowerCase();
-            const productSku = (p.sku || '').toLowerCase();
-
-            const matchesSearch =
-                productName.includes(searchTerm) ||
-                productSku.includes(searchTerm);
-
-            const matchesCategory =
-                selectedCategory === 'All categories' ||
-                p.category === selectedCategory;
-
-            return matchesSearch && matchesCategory;
-        });
-
-        renderProducts(filteredData);
-    }
-
-    if (searchInput && categoryFilter) {
-        searchInput.addEventListener('input', applyFilters);
-        categoryFilter.addEventListener('change', applyFilters);
-    }
-
 });
+```
