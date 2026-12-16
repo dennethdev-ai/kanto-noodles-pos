@@ -1,4 +1,3 @@
-
 import {
     initializeApp,
     getApp,
@@ -73,24 +72,7 @@ document.addEventListener('DOMContentLoaded', () => {
         }
     ];
 
-    let inventoryData = [
-        {
-            id: 1,
-            name: 'Fresh noodles',
-            qty: 2,
-            unit: 'kg',
-            reorder: 5,
-            status: 'Low'
-        },
-        {
-            id: 2,
-            name: 'Pancit noodles',
-            qty: 3,
-            unit: 'kg',
-            reorder: 10,
-            status: 'Low'
-        }
-    ];
+    let inventoryData = [];
 
     let purchasesData = [
         {
@@ -695,537 +677,604 @@ document.addEventListener('DOMContentLoaded', () => {
     if (reportExportButton) {
         reportExportButton.addEventListener('click', exportSalesCSV);
     }
+        // ================= FIREBASE INVENTORY =================
 
-    // ================= MOCK TABLES =================
+    function inventoryStatus(item) {
+        const qty = Number(item.qty) || 0;
+        const reorder = Number(item.reorder) || 0;
 
-    function renderInventory() {
+        if (qty <= 0) return 'Out';
+        if (qty <= reorder) return 'Low';
+
+        return 'Good';
+    }
+
+    function renderInventory(dataToRender = inventoryData) {
         const tbody = document.getElementById('inventoryTableBody');
+
         if (!tbody) return;
 
         tbody.innerHTML = '';
 
-        inventoryData.forEach(i => {
-            const badge = i.status === 'Low'
-                ? '<span class="badge danger">Low stock</span>'
-                : '<span class="badge success">OK</span>';
-
-            tbody.innerHTML += `
+        if (dataToRender.length === 0) {
+            tbody.innerHTML = `
                 <tr>
-                    <td><strong>${i.name}</strong></td>
-                    <td>${i.qty}</td>
-                    <td>${i.unit}</td>
-                    <td>${i.reorder}</td>
-                    <td>${badge}</td>
-                    <td>
-                        <button class="btn-secondary"
-                            style="padding:5px 10px; font-size:11px;">
-                            Edit
-                        </button>
+                    <td colspan="6" style="text-align:center;">
+                        No ingredients found.
                     </td>
                 </tr>
             `;
+            return;
+        }
+
+        dataToRender.forEach(item => {
+            const status = inventoryStatus(item);
+
+            let badge = '';
+
+            if (status === 'Out') {
+                badge = '<span class="badge danger">Out of Stock</span>';
+            } else if (status === 'Low') {
+                badge = '<span class="badge warning">Low Stock</span>';
+            } else {
+                badge = '<span class="badge success">Good</span>';
+            }
+
+            const row = document.createElement('tr');
+
+            const nameCell = document.createElement('td');
+            const strong = document.createElement('strong');
+            strong.textContent = item.name || '';
+            nameCell.appendChild(strong);
+
+            const qtyCell = document.createElement('td');
+            qtyCell.textContent = Number(item.qty) || 0;
+
+            const unitCell = document.createElement('td');
+            unitCell.textContent = item.unit || '';
+
+            const reorderCell = document.createElement('td');
+            reorderCell.textContent = Number(item.reorder) || 0;
+
+            const statusCell = document.createElement('td');
+            statusCell.innerHTML = badge;
+
+            const actionCell = document.createElement('td');
+
+            const editButton = document.createElement('button');
+            editButton.className = 'btn-secondary';
+            editButton.style.padding = '5px 10px';
+            editButton.style.fontSize = '11px';
+            editButton.textContent = 'Edit';
+
+            editButton.addEventListener('click', () => {
+                window.editInventory(item.id);
+            });
+
+            actionCell.appendChild(editButton);
+
+            row.appendChild(nameCell);
+            row.appendChild(qtyCell);
+            row.appendChild(unitCell);
+            row.appendChild(reorderCell);
+            row.appendChild(statusCell);
+            row.appendChild(actionCell);
+
+            tbody.appendChild(row);
         });
     }
+
+    function applyInventoryFilters() {
+        const searchInput = document.getElementById('inventorySearch');
+        const filterInput = document.getElementById('inventoryFilter');
+
+        const searchTerm = searchInput
+            ? searchInput.value.toLowerCase().trim()
+            : '';
+
+        const selectedStatus = filterInput
+            ? filterInput.value
+            : 'All';
+
+        const filteredData = inventoryData.filter(item => {
+            const name = (item.name || '').toLowerCase();
+
+            const matchesSearch = name.includes(searchTerm);
+
+            const status = inventoryStatus(item);
+
+            const matchesStatus =
+                selectedStatus === 'All' ||
+                selectedStatus === status;
+
+            return matchesSearch && matchesStatus;
+        });
+
+        renderInventory(filteredData);
+    }
+
+    function listenToInventory() {
+        onSnapshot(
+            collection(db, 'inventory'),
+
+            snapshot => {
+                inventoryData = snapshot.docs.map(itemDoc => ({
+                    id: itemDoc.id,
+                    ...itemDoc.data()
+                }));
+
+                console.log(
+                    'Inventory loaded:',
+                    inventoryData.length
+                );
+
+                applyInventoryFilters();
+            },
+
+            error => {
+                console.error(
+                    'Inventory listener error:',
+                    error
+                );
+
+                showToast(
+                    'Inventory loading failed',
+                    'Check Firebase Rules and admin access.'
+                );
+            }
+        );
+    }
+
+    // ================= INVENTORY MODAL =================
+
+    window.openInventoryModal = function() {
+        actionType = 'add';
+        currentId = null;
+
+        document.getElementById('inventoryModalTitle').innerText =
+            'Add ingredient';
+
+        document.getElementById('inventoryForm').reset();
+
+        document.getElementById('inventoryModal').classList.add('active');
+    };
+
+    window.editInventory = function(id) {
+        actionType = 'edit';
+        currentId = id;
+
+        const item = inventoryData.find(x => x.id === id);
+
+        if (!item) return;
+
+        document.getElementById('inventoryModalTitle').innerText =
+            'Edit ingredient';
+
+        document.getElementById('invName').value = item.name || '';
+        document.getElementById('invQty').value = item.qty ?? 0;
+        document.getElementById('invUnit').value = item.unit || '';
+        document.getElementById('invReorder').value = item.reorder ?? 0;
+
+        document.getElementById('inventoryModal').classList.add('active');
+    };
+
+    window.saveInventory = async function(e) {
+        e.preventDefault();
+
+        const name = document.getElementById('invName').value.trim();
+
+        const qty = Number(document.getElementById('invQty').value);
+
+        const unit = document.getElementById('invUnit').value.trim();
+
+        const reorder = Number(
+            document.getElementById('invReorder').value
+        );
+
+        if (!name || !unit || !Number.isFinite(qty) ||
+            !Number.isFinite(reorder) || qty < 0 || reorder < 0) {
+
+            showToast(
+                'Invalid input',
+                'Please enter valid ingredient details.'
+            );
+
+            return;
+        }
+
+        const itemData = {
+            name,
+            qty,
+            unit,
+            reorder,
+            updatedAt: new Date()
+        };
+
+        try {
+            if (actionType === 'add') {
+                itemData.createdAt = new Date();
+
+                await addDoc(
+                    collection(db, 'inventory'),
+                    itemData
+                );
+
+                showToast(
+                    'Ingredient added',
+                    'Ingredient saved to the database.'
+                );
+
+            } else {
+                await updateDoc(
+                    doc(db, 'inventory', currentId),
+                    itemData
+                );
+
+                showToast(
+                    'Ingredient updated',
+                    'Ingredient changes have been saved.'
+                );
+            }
+
+            closeModal('inventoryModal');
+
+            document.getElementById('inventoryForm').reset();
+
+        } catch (error) {
+            console.error(
+                'Error saving inventory:',
+                error
+            );
+
+            showToast(
+                'Save failed',
+                'Unable to save ingredient. Check Firebase Rules.'
+            );
+        }
+    };
+        // ================= MOCK TABLES =================
 
     function renderPurchases() {
         const tbody = document.getElementById('purchasesTableBody');
         if (!tbody) return;
 
-        tbody.innerHTML = '';
-
-        purchasesData.forEach(p => {
-            const badge = p.status === 'Delivered'
-                ? '<span class="badge success">Delivered</span>'
-                : '<span class="badge warning">Pending</span>';
-
-            tbody.innerHTML += `
-                <tr>
-                    <td><strong>${p.id}</strong></td>
-                    <td>${p.supplier}</td>
-                    <td>${p.amount}</td>
-                    <td>${badge}</td>
-                    <td>${p.date}</td>
-                    <td>
-                        <button class="btn-secondary"
-                            style="padding:5px 10px; font-size:11px;">
-                            View
-                        </button>
-                    </td>
-                </tr>
-            `;
-        });
+        tbody.innerHTML = `
+            <tr>
+                <td colspan="6" class="empty-state">
+                    No purchase orders yet.
+                </td>
+            </tr>
+        `;
     }
 
     function renderSuppliers() {
         const tbody = document.getElementById('suppliersTableBody');
         if (!tbody) return;
 
-        tbody.innerHTML = '';
-
-        suppliersData.forEach(s => {
-            tbody.innerHTML += `
-                <tr>
-                    <td><strong>${s.name}</strong></td>
-                    <td>${s.contact}</td>
-                    <td>${s.email}</td>
-                    <td>${s.phone}</td>
-                    <td>
-                        <span class="badge success">${s.status}</span>
-                    </td>
-                    <td>
-                        <button class="btn-secondary"
-                            style="padding:5px 10px; font-size:11px;"
-                            onclick="editSupplier(${s.id})">
-                            Edit
-                        </button>
-                    </td>
-                </tr>
-            `;
-        });
+        tbody.innerHTML = `
+            <tr>
+                <td colspan="5" class="empty-state">
+                    No suppliers available yet.
+                </td>
+            </tr>
+        `;
     }
 
     function renderUsers() {
         const tbody = document.getElementById('usersTableBody');
         if (!tbody) return;
 
-        tbody.innerHTML = '';
-
-        usersData.forEach(u => {
-            const badge = u.status === 'Active'
-                ? '<span class="badge success">Active</span>'
-                : '<span class="badge danger">Disabled</span>';
-
-            const disableBtn = u.status === 'Active'
-                ? `<button class="btn-secondary"
-                    style="padding:5px 10px; font-size:11px;"
-                    onclick='promptDisableUser(${u.id}, ${JSON.stringify(u.name)})'>
-                    Disable
-                   </button>`
-                : '';
-
-            tbody.innerHTML += `
-                <tr>
-                    <td><strong>${u.name}</strong></td>
-                    <td>${u.user}</td>
-                    <td>${u.role}</td>
-                    <td>${badge}</td>
-                    <td>
-                        <button class="btn-secondary"
-                            style="padding:5px 10px; font-size:11px;"
-                            onclick="editUser(${u.id})">
-                            Edit
-                        </button>
-                        ${disableBtn}
-                    </td>
-                </tr>
-            `;
-        });
+        tbody.innerHTML = `
+            <tr>
+                <td colspan="5" class="empty-state">
+                    User management will be available here.
+                </td>
+            </tr>
+        `;
     }
+
 
     // ================= INITIALIZE =================
 
     initializeReportDates();
 
-    renderInventory();
     renderPurchases();
     renderSuppliers();
     renderUsers();
 
-    // Wait for Firebase Authentication before reading Firestore
     onAuthStateChanged(auth, (user) => {
+        if (user) {
+            console.log('Firebase authenticated user:', user.uid);
 
-        if (!user) {
-            console.error("No Firebase authenticated user found.");
-
-            showToast(
-                'Login required',
-                'Please sign in again using your Admin account.'
-            );
-
-            return;
+            fetchProducts();
+            listenToSales();
+            listenToInventory();
         }
-
-        console.log("Firebase authenticated user:", user.uid);
-
-        fetchProducts();
-        listenToSales();
-
     });
+
 
     // ================= MODAL CONTROLS =================
 
-    window.closeModal = function(modalId) {
+    window.closeModal = function (modalId) {
         const modal = document.getElementById(modalId);
 
         if (modal) {
-            modal.classList.remove('active');
+            modal.style.display = 'none';
         }
     };
 
-    // ================= PRODUCTS =================
 
-    window.openProductModal = function() {
-        actionType = 'add';
+    // ================= PRODUCT CRUD =================
 
-        document.getElementById('productModalTitle').innerText = 'Add product';
-        document.getElementById('productForm').reset();
-        document.getElementById('productModal').classList.add('active');
-    };
+    window.openProductModal = function () {
+        const modal = document.getElementById('productModal');
+        const form = document.getElementById('productForm');
 
-    window.editProduct = function(id) {
-        actionType = 'edit';
-        currentId = id;
+        if (form) {
+            form.reset();
+            document.getElementById('productId').value = '';
+        }
 
-        const p = productsData.find(x => x.id === id);
-        if (!p) return;
+        const title = document.getElementById('productModalTitle');
 
-        document.getElementById('productModalTitle').innerText = 'Edit product';
-        document.getElementById('prodName').value = p.name || '';
-        document.getElementById('prodPrice').value = p.price || 0;
-        document.getElementById('prodSku').value = p.sku || '';
-        document.getElementById('prodCategory').value = p.category || 'Noodles';
-        document.getElementById('prodStock').value = p.stock || 0;
-        document.getElementById('prodAvailable').checked = p.available === true;
+        if (title) {
+            title.textContent = 'Add New Product';
+        }
 
-        document.getElementById('productModal').classList.add('active');
-    };
-
-    window.saveProduct = async function(e) {
-        e.preventDefault();
-
-        const pData = {
-            name: document.getElementById('prodName').value.trim(),
-            price: parseFloat(document.getElementById('prodPrice').value),
-            sku: document.getElementById('prodSku').value.trim(),
-            category: document.getElementById('prodCategory').value,
-            stock: parseInt(document.getElementById('prodStock').value) || 0,
-            available: document.getElementById('prodAvailable').checked
-        };
-
-        try {
-            if (actionType === 'add') {
-                await addDoc(collection(db, "products"), pData);
-
-                showToast(
-                    'Product added',
-                    'The product was saved to the database.'
-                );
-
-            } else {
-                const productRef = doc(db, "products", currentId);
-                await updateDoc(productRef, pData);
-
-                showToast(
-                    'Product updated',
-                    'The product changes were saved.'
-                );
-            }
-
-            closeModal('productModal');
-            await fetchProducts();
-
-        } catch (error) {
-            console.error("Error saving product:", error);
-            showToast('Error', 'Failed to save product.');
+        if (modal) {
+            modal.style.display = 'flex';
         }
     };
 
-    window.promptDeleteProduct = function(id, name) {
-        currentId = id;
 
-        document.getElementById('deleteItemName').innerText = name;
-        document.getElementById('deleteModal').classList.add('active');
-    };
+    window.editProduct = function (id) {
+        const product = products.find(item => item.id === id);
 
-    window.confirmDelete = async function() {
-        try {
-            await deleteDoc(doc(db, "products", currentId));
-
-            closeModal('deleteModal');
-            await fetchProducts();
-
-            showToast(
-                'Product deleted',
-                'Product has been removed from the database.'
-            );
-
-        } catch (error) {
-            console.error("Error deleting product:", error);
-            showToast('Error', 'Failed to delete product.');
-        }
-    };
-
-    // ================= SUPPLIERS (MOCK) =================
-
-    window.openSupplierModal = function() {
-        actionType = 'add';
-
-        document.getElementById('supplierModalTitle').innerText = 'Add supplier';
-        document.getElementById('supplierForm').reset();
-        document.getElementById('phoneError').style.display = 'none';
-        document.getElementById('supplierModal').classList.add('active');
-    };
-
-    window.editSupplier = function(id) {
-        actionType = 'edit';
-        currentId = id;
-
-        const s = suppliersData.find(x => x.id === id);
-        if (!s) return;
-
-        document.getElementById('supplierModalTitle').innerText = 'Edit supplier';
-        document.getElementById('supName').value = s.name;
-        document.getElementById('supContact').value = s.contact;
-        document.getElementById('supPhone').value = s.phone;
-        document.getElementById('supEmail').value = s.email;
-        document.getElementById('phoneError').style.display = 'none';
-
-        document.getElementById('supplierModal').classList.add('active');
-    };
-
-    window.saveSupplier = function(e) {
-        e.preventDefault();
-
-        const phone = document.getElementById('supPhone').value;
-
-        if (phone.length < 11) {
-            document.getElementById('phoneError').style.display = 'block';
+        if (!product) {
+            alert('Product not found.');
             return;
         }
 
-        const sData = {
-            name: document.getElementById('supName').value,
-            contact: document.getElementById('supContact').value,
-            phone,
-            email: document.getElementById('supEmail').value,
-            status: 'Active'
-        };
+        document.getElementById('productId').value = product.id;
+        document.getElementById('productName').value = product.name || '';
+        document.getElementById('productCategory').value = product.category || '';
+        document.getElementById('productPrice').value = product.price || 0;
+        document.getElementById('productStock').value = product.stock || 0;
 
-        if (actionType === 'add') {
-            sData.id = Date.now();
-            suppliersData.push(sData);
+        const title = document.getElementById('productModalTitle');
 
-            showToast(
-                'Supplier saved',
-                'Contact is ready to use for purchase orders.'
-            );
-
-        } else {
-            const index = suppliersData.findIndex(x => x.id === currentId);
-
-            if (index !== -1) {
-                suppliersData[index] = {
-                    ...suppliersData[index],
-                    ...sData
-                };
-            }
-
-            showToast('Supplier updated', 'Supplier details saved.');
+        if (title) {
+            title.textContent = 'Edit Product';
         }
 
-        closeModal('supplierModal');
-        renderSuppliers();
+        const modal = document.getElementById('productModal');
+
+        if (modal) {
+            modal.style.display = 'flex';
+        }
     };
 
-    // ================= USERS (MOCK) =================
 
-    window.openUserModal = function() {
-        actionType = 'add';
-
-        document.getElementById('userModalTitle').innerText = 'Add user';
-        document.getElementById('userForm').reset();
-        document.getElementById('userModal').classList.add('active');
-    };
-
-    window.editUser = function(id) {
-        actionType = 'edit';
-        currentId = id;
-
-        const u = usersData.find(x => x.id === id);
-        if (!u) return;
-
-        document.getElementById('userModalTitle').innerText = 'Edit user';
-        document.getElementById('userName').value = u.name;
-        document.getElementById('userUsername').value = u.user;
-        document.getElementById('userRole').value = u.role;
-
-        document.getElementById('userModal').classList.add('active');
-    };
-
-    window.saveUser = function(e) {
+    window.saveProduct = async function (e) {
         e.preventDefault();
 
-        const uData = {
-            name: document.getElementById('userName').value,
-            user: document.getElementById('userUsername').value,
-            role: document.getElementById('userRole').value,
-            status: 'Active'
+        const id = document.getElementById('productId').value;
+        const name = document.getElementById('productName').value.trim();
+        const category = document.getElementById('productCategory').value;
+        const price = Number(document.getElementById('productPrice').value);
+        const stock = Number(document.getElementById('productStock').value);
+
+        if (!name || !category || price < 0 || stock < 0) {
+            alert('Please enter valid product details.');
+            return;
+        }
+
+        const productData = {
+            name,
+            category,
+            price,
+            stock
         };
 
-        if (actionType === 'add') {
-            uData.id = Date.now();
-            usersData.push(uData);
-
-            showToast('User saved', 'A new account has been created.');
-
-        } else {
-            const index = usersData.findIndex(x => x.id === currentId);
-
-            if (index !== -1) {
-                usersData[index] = {
-                    ...usersData[index],
-                    ...uData
-                };
+        try {
+            if (id) {
+                await updateDoc(doc(db, 'products', id), productData);
+                alert('Product updated successfully.');
+            } else {
+                await addDoc(collection(db, 'products'), productData);
+                alert('Product added successfully.');
             }
 
-            showToast('User saved', 'User details have been updated.');
+            window.closeModal('productModal');
+            await fetchProducts();
+
+        } catch (error) {
+            console.error('Error saving product:', error);
+            alert('Failed to save product. Please check Firebase permissions.');
+        }
+    };
+
+
+    window.promptDeleteProduct = function (id) {
+        const product = products.find(item => item.id === id);
+
+        if (!product) {
+            alert('Product not found.');
+            return;
         }
 
-        closeModal('userModal');
-        renderUsers();
-    };
+        const confirmed = confirm(
+            `Are you sure you want to delete "${product.name}"?`
+        );
 
-    window.promptDisableUser = function(id, name) {
-        currentId = id;
-
-        document.getElementById('disableUserName').innerText = name;
-        document.getElementById('disableModal').classList.add('active');
-    };
-
-    window.confirmDisable = function() {
-        const index = usersData.findIndex(x => x.id === currentId);
-
-        if (index !== -1) {
-            usersData[index].status = 'Disabled';
+        if (confirmed) {
+            window.confirmDelete(id);
         }
-
-        closeModal('disableModal');
-        renderUsers();
-
-        showToast(
-            'Account disabled',
-            'This demo user has been disabled locally.'
-        );
     };
 
-    // ================= PURCHASE ORDERS (MOCK) =================
 
-    window.openPOModal = function() {
-        document.getElementById('poForm').reset();
-        document.getElementById('poModal').classList.add('active');
+    window.confirmDelete = async function (id) {
+        try {
+            await deleteDoc(doc(db, 'products', id));
+
+            alert('Product deleted successfully.');
+
+            await fetchProducts();
+
+        } catch (error) {
+            console.error('Error deleting product:', error);
+            alert('Failed to delete product. Please check Firebase permissions.');
+        }
+    };
+        // ================= SUPPLIERS =================
+
+    window.openSupplierModal = function () {
+        alert('Supplier management will be added in the next development stage.');
     };
 
-    window.savePO = function(e) {
-        e.preventDefault();
 
-        const newPO = {
-            id: `PO-${Math.floor(Math.random() * 1000)}`,
-            supplier: 'Luzon Food Supply',
-            amount: '₱1,300.00',
-            status: 'Pending',
-            date: new Date().toLocaleDateString('en-GB', {
-                day: '2-digit',
-                month: 'short',
-                year: 'numeric'
-            })
-        };
-
-        purchasesData.unshift(newPO);
-
-        closeModal('poModal');
-        renderPurchases();
-
-        showToast(
-            'PO Created',
-            `${newPO.id} created and saved as pending.`
-        );
+    window.editSupplier = function () {
+        alert('Supplier editing will be added in the next development stage.');
     };
+
+
+    window.deleteSupplier = function () {
+        alert('Supplier deletion will be added in the next development stage.');
+    };
+
+
+    // ================= USERS =================
+
+    window.openUserModal = function () {
+        alert('User management will be added in the next development stage.');
+    };
+
+
+    window.editUser = function () {
+        alert('User editing will be added in the next development stage.');
+    };
+
+
+    window.deleteUser = function () {
+        alert('User deletion will be added in the next development stage.');
+    };
+
+
+    // ================= PURCHASE ORDERS =================
+
+    window.openPurchaseModal = function () {
+        alert('Purchase order management will be added in the next development stage.');
+    };
+
+
+    window.viewPurchase = function () {
+        alert('Purchase order details will be added in the next development stage.');
+    };
+
 
     // ================= HEADER BUTTONS =================
 
-    document.querySelector('#products .btn-primary')
+    document.getElementById('addProductBtn')
         ?.addEventListener('click', window.openProductModal);
 
-    document.querySelector('#suppliers .btn-primary')
+    document.getElementById('addSupplierBtn')
         ?.addEventListener('click', window.openSupplierModal);
 
-    document.querySelector('#users .btn-primary')
+    document.getElementById('addUserBtn')
         ?.addEventListener('click', window.openUserModal);
 
-    document.querySelector('#purchases .btn-primary')
-        ?.addEventListener('click', window.openPOModal);
+    document.getElementById('createPurchaseBtn')
+        ?.addEventListener('click', window.openPurchaseModal);
+
+
+    // ================= INVENTORY BUTTONS =================
 
     document.querySelector('#inventory .btn-primary')
-        ?.addEventListener('click', () => {
-            showToast('Notice', 'Add ingredient form coming soon.');
+        ?.addEventListener('click', window.openInventoryModal);
+
+    document.getElementById('inventoryForm')
+        ?.addEventListener('submit', window.saveInventory);
+
+    document.getElementById('inventorySearch')
+        ?.addEventListener('input', applyInventoryFilters);
+
+    document.getElementById('inventoryFilter')
+        ?.addEventListener('change', applyInventoryFilters);
+
+
+    // ================= PRODUCT SEARCH AND FILTER =================
+
+    const productSearch = document.getElementById('productSearch');
+    const productFilter = document.getElementById('productFilter');
+
+    if (productSearch) {
+        productSearch.addEventListener('input', () => {
+            const searchTerm = productSearch.value.toLowerCase();
+
+            const filtered = products.filter(product =>
+                (product.name || '').toLowerCase().includes(searchTerm)
+            );
+
+            renderProducts(filtered);
         });
-
-    document.querySelector('#dashboard .slide-header .btn-primary')
-        ?.addEventListener('click', () => {
-            openPage('sales');
-        });
-
-    // ================= QUICK ACTIONS =================
-
-    const quickActionBtns = document.querySelectorAll(
-        '.quick-actions .action-buttons button'
-    );
-
-    if (quickActionBtns.length >= 3) {
-        quickActionBtns[0].addEventListener('click', () => {
-            showToast('Notice', 'New order interface coming soon.');
-        });
-
-        quickActionBtns[1].addEventListener('click', window.openProductModal);
-        quickActionBtns[2].addEventListener('click', window.openUserModal);
     }
+
+    if (productFilter) {
+        productFilter.addEventListener('change', () => {
+            const category = productFilter.value;
+
+            const filtered = category === 'All'
+                ? products
+                : products.filter(product =>
+                    product.category === category
+                );
+
+            renderProducts(filtered);
+        });
+    }
+
+
+    // ================= DASHBOARD QUICK ACTIONS =================
+
+    document.getElementById('quickAddProduct')
+        ?.addEventListener('click', () => {
+            window.openProductModal();
+            showPage('products');
+        });
+
+    document.getElementById('quickViewSales')
+        ?.addEventListener('click', () => {
+            showPage('reports');
+        });
+
 
     // ================= SIGN OUT =================
 
-    window.signOut = function() {
-        localStorage.removeItem('userRole');
-        localStorage.removeItem('userEmail');
+    const logoutBtn = document.getElementById('logoutBtn');
 
-        window.location.href = 'login.html';
-    };
+    if (logoutBtn) {
+        logoutBtn.addEventListener('click', async () => {
+            const confirmed = confirm('Are you sure you want to sign out?');
+
+            if (!confirmed) return;
+
+            try {
+                await signOut(auth);
+                window.location.href = 'login.html';
+            } catch (error) {
+                console.error('Sign out error:', error);
+                alert('Unable to sign out. Please try again.');
+            }
+        });
+    }
+
 
     // ================= PRODUCT FORM =================
 
-    document.getElementById('productForm')
-        ?.addEventListener('submit', window.saveProduct);
+    const productForm = document.getElementById('productForm');
 
-    // ================= SEARCH & FILTER =================
-
-    const searchInput = document.getElementById('searchInput');
-    const categoryFilter = document.getElementById('categoryFilter');
-
-    function applyFilters() {
-        if (!searchInput || !categoryFilter) return;
-
-        const searchTerm = searchInput.value.toLowerCase().trim();
-        const selectedCategory = categoryFilter.value;
-
-        const filteredData = productsData.filter(p => {
-            const productName = (p.name || '').toLowerCase();
-            const productSku = (p.sku || '').toLowerCase();
-
-            const matchesSearch =
-                productName.includes(searchTerm) ||
-                productSku.includes(searchTerm);
-
-            const matchesCategory =
-                selectedCategory === 'All categories' ||
-                p.category === selectedCategory;
-
-            return matchesSearch && matchesCategory;
-        });
-
-        renderProducts(filteredData);
-    }
-
-    if (searchInput && categoryFilter) {
-        searchInput.addEventListener('input', applyFilters);
-        categoryFilter.addEventListener('change', applyFilters);
+    if (productForm) {
+        productForm.addEventListener('submit', window.saveProduct);
     }
 
 });
