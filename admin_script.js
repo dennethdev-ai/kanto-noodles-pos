@@ -1338,46 +1338,49 @@ document.addEventListener('DOMContentLoaded', () => {
 
     // ================= PURCHASE ORDERS =================
 
-    function listenToPurchaseOrders() {
-        onSnapshot(
-            collection(db, 'purchaseOrders'),
+    
+function listenToPurchaseOrders() {
+    onSnapshot(
+        collection(db, 'purchaseOrders'),
 
-            snapshot => {
-                purchaseOrdersData = snapshot.docs.map(poDoc => ({
-                    id: poDoc.id,
-                    ...poDoc.data()
-                }));
+        snapshot => {
+            purchaseOrdersData = snapshot.docs.map(poDoc => ({
+                ...poDoc.data(),
+                id: poDoc.id
+            }));
 
-                purchaseOrdersData.sort((a, b) => {
-                    const dateA = a.createdAt?.toDate
-                        ? a.createdAt.toDate()
-                        : new Date(a.createdAt || 0);
+            purchaseOrdersData.sort((a, b) => {
+                const dateA = a.createdAt?.toDate
+                    ? a.createdAt.toDate()
+                    : new Date(a.createdAt || 0);
 
-                    const dateB = b.createdAt?.toDate
-                        ? b.createdAt.toDate()
-                        : new Date(b.createdAt || 0);
+                const dateB = b.createdAt?.toDate
+                    ? b.createdAt.toDate()
+                    : new Date(b.createdAt || 0);
 
-                    return dateB - dateA;
-                });
+                return dateB - dateA;
+            });
 
-                console.log('Purchase orders loaded:', purchaseOrdersData.length);
+            console.log('Purchase orders loaded:', purchaseOrdersData.length);
 
-                renderPurchaseOrders();
-            },
+            renderPurchaseOrders();
+        },
 
-            error => {
-                console.error('Purchase orders listener error:', error);
-                showToast(
-                    'Purchase Orders error',
-                    'Unable to load purchase orders. Check Firebase Rules.'
-                );
-            }
-        );
-    }
+        error => {
+            console.error('Purchase orders listener error:', error);
+            showToast(
+                'Purchase Orders error',
+                'Unable to load purchase orders. Check Firebase Rules.'
+            );
+        }
+    );
+}
+
 
     // ================= RENDER PURCHASE ORDERS =================
 
     
+
 function renderPurchaseOrders() {
     const tbody = document.getElementById('purchasesTableBody');
 
@@ -1403,7 +1406,13 @@ function renderPurchaseOrders() {
 
         // Supplier
         const supplierCell = document.createElement('td');
-        supplierCell.textContent = po.supplierName || 'Unknown supplier';
+
+        const supplier = suppliersData.find(
+            item => item.id === po.supplierId
+        );
+
+        supplierCell.textContent =
+            supplier?.name || po.supplierName || 'Unknown supplier';
 
         // Amount
         const totalCell = document.createElement('td');
