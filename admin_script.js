@@ -1,4 +1,3 @@
-
 import {
     initializeApp,
     getApp,
@@ -19,7 +18,8 @@ import {
     deleteDoc,
     doc,
     updateDoc,
-    onSnapshot
+    onSnapshot,
+    runTransaction
 } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
 
 // ================= FIREBASE CONFIG =================
@@ -46,6 +46,7 @@ document.addEventListener('DOMContentLoaded', () => {
     let salesData = [];
     let inventoryData = [];
     let suppliersData = [];
+    let purchaseOrdersData = [];
     let filteredReportSales = [];
 
     let currentProductId = null;
@@ -535,8 +536,7 @@ document.addEventListener('DOMContentLoaded', () => {
             alertList.appendChild(item);
         });
     }
-
-    // ================= FIREBASE INVENTORY =================
+        // ================= FIREBASE INVENTORY =================
 
     function inventoryStatus(item) {
         const qty = Number(item.qty) || 0;
@@ -1090,7 +1090,11 @@ document.addEventListener('DOMContentLoaded', () => {
         tbody.innerHTML = '';
 
         if (!suppliersData.length) {
-            renderEmptyTable('suppliersTableBody', 6, 'No suppliers found. Click "+ Add supplier" to create one.');
+            renderEmptyTable(
+                'suppliersTableBody',
+                6,
+                'No suppliers found. Click "+ Add supplier" to create one.'
+            );
             return;
         }
 
@@ -1113,7 +1117,9 @@ document.addEventListener('DOMContentLoaded', () => {
 
             const statusCell = document.createElement('td');
             const statusBadge = document.createElement('span');
+
             const isActive = supplier.status !== 'Inactive';
+
             statusBadge.className = `badge ${isActive ? 'success' : 'danger'}`;
             statusBadge.textContent = isActive ? 'Active' : 'Inactive';
             statusCell.appendChild(statusBadge);
@@ -1261,6 +1267,7 @@ document.addEventListener('DOMContentLoaded', () => {
             window.closeModal('supplierModal');
             document.getElementById('supplierForm').reset();
             if (phoneError) phoneError.style.display = 'none';
+
         } catch (error) {
             console.error('Error saving supplier:', error);
             showToast('Save failed', 'Unable to save supplier. Check Firebase Rules and try again.');
@@ -1271,14 +1278,21 @@ document.addEventListener('DOMContentLoaded', () => {
         const supplier = suppliersData.find(item => item.id === id);
         if (!supplier) return;
 
-        const nextStatus = supplier.status === 'Inactive' ? 'Active' : 'Inactive';
+        const nextStatus = supplier.status === 'Inactive'
+            ? 'Active'
+            : 'Inactive';
 
         try {
             await updateDoc(doc(db, 'suppliers', id), {
                 status: nextStatus,
                 updatedAt: new Date()
             });
-            showToast('Supplier status updated', `${supplier.name} is now ${nextStatus.toLowerCase()}.`);
+
+            showToast(
+                'Supplier status updated',
+                `${supplier.name} is now ${nextStatus.toLowerCase()}.`
+            );
+
         } catch (error) {
             console.error('Error updating supplier status:', error);
             showToast('Update failed', 'Unable to change supplier status. Check Firebase Rules.');
@@ -1292,11 +1306,13 @@ document.addEventListener('DOMContentLoaded', () => {
         const confirmed = window.confirm(
             `Delete supplier "${supplier.name}"? This action cannot be undone.`
         );
+
         if (!confirmed) return;
 
         try {
             await deleteDoc(doc(db, 'suppliers', id));
             showToast('Supplier deleted', 'Supplier was removed successfully.');
+
         } catch (error) {
             console.error('Error deleting supplier:', error);
             showToast('Delete failed', 'Unable to delete supplier. Check Firebase Rules.');
@@ -1305,8 +1321,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
     document.getElementById('supplierForm')
         ?.addEventListener('submit', window.saveSupplier);
-
-    // ================= OTHER MODULES =================
+        // ================= OTHER MODULES =================
 
     function renderEmptyTable(tableId, colspan, message) {
         const tbody = document.getElementById(tableId);
@@ -1321,15 +1336,645 @@ document.addEventListener('DOMContentLoaded', () => {
         `;
     }
 
-    renderEmptyTable('purchasesTableBody', 6, 'No purchase orders yet.');
-    renderEmptyTable('usersTableBody', 5, 'User management is not yet connected.');
+    // ================= PURCHASE ORDERS =================
 
-    // These modules will be connected to Firebase in a later stage.
+    function listenToPurchaseOrders() {
+        onSnapshot(
+            collection(db, 'purchaseOrders'),
+
+            snapshot => {
+                purchaseOrdersData = snapshot.docs.map(poDoc => ({
+                    id: poDoc.id,
+                    ...poDoc.data()
+                }));
+
+                purchaseOrdersData.sort((a, b) => {
+                    const dateA = a.createdAt?.toDate
+                        ? a.createdAt.toDate()
+                        : new Date(a.createdAt || 0);
+
+                    const dateB = b.createdAt?.toDate
+                        ? b.createdAt.toDate()
+                        : new Date(b.createdAt || 0);
+
+                    return dateB - dateA;
+                });
+
+                console.log('Purchase orders loaded:', purchaseOrdersData.length);
+
+                renderPurchaseOrders();
+            },
+
+            error => {
+                console.error('Purchase orders listener error:', error);
+                showToast(
+                    'Purchase Orders error',
+                    'Unable to load purchase orders. Check Firebase Rules.'
+                );
+            }
+        );
+    }
+
+    // ================= RENDER PURCHASE ORDERS =================
+
+    function renderPurchaseOrders() {
+        const tbody = document.getElementById('purchasesTableBody');
+
+        if (!tbody) return;
+
+        tbody.innerHTML = '';
+
+        if (!purchaseOrdersData.length) {
+            renderEmptyTable(
+                'purchasesTableBody',
+                6,
+                'No purchase orders yet.'
+            );
+            return;
+        }
+
+        purchaseOrdersData.forEach(po => {
+            const row = document.createElement('tr');
+
+            const supplierCell = document.createElement('td');
+            supplierCell.textContent = po.supplierName || 'Unknown supplier';
+
+            const idCell = document.createElement('td');
+            idCell.textContent = po.id;
+
+            const totalCell = document.createElement('td');
+            totalCell.textContent = formatCurrency(po.total);
+
+            const dateCell = document.createElement('td');
+            dateCell.textContent = po.expectedDate || 'N/A';
+
+            const statusCell = document.createElement('td');
+            const badge = document.createElement('span');
+
+            const status = po.status || 'Pending';
+
+            badge.className =
+                status === 'Received'
+                    ? 'badge success'
+                    : status === 'Cancelled'
+                        ? 'badge danger'
+                        : 'badge warning';
+
+            badge.textContent = status;
+            statusCell.appendChild(badge);
+
+            const actionsCell = document.createElement('td');
+
+            const viewButton = document.createElement('button');
+            viewButton.type = 'button';
+            viewButton.className = 'btn-secondary';
+            viewButton.style.cssText = 'padding:5px 10px;font-size:11px;';
+            viewButton.textContent = 'View';
+
+            viewButton.addEventListener('click', () => {
+                window.viewPurchaseOrder(po.id);
+            });
+
+            actionsCell.appendChild(viewButton);
+
+            if (status === 'Pending') {
+                const receiveButton = document.createElement('button');
+                receiveButton.type = 'button';
+                receiveButton.className = 'btn-secondary';
+                receiveButton.style.cssText =
+                    'padding:5px 10px;font-size:11px;margin-left:5px;color:green;';
+                receiveButton.textContent = 'Receive';
+
+                receiveButton.addEventListener('click', () => {
+                    window.receivePurchaseOrder(po.id);
+                });
+
+                const cancelButton = document.createElement('button');
+                cancelButton.type = 'button';
+                cancelButton.className = 'btn-secondary';
+                cancelButton.style.cssText =
+                    'padding:5px 10px;font-size:11px;margin-left:5px;color:red;';
+                cancelButton.textContent = 'Cancel';
+
+                cancelButton.addEventListener('click', () => {
+                    window.cancelPurchaseOrder(po.id);
+                });
+
+                actionsCell.append(receiveButton, cancelButton);
+            }
+
+            row.append(
+                supplierCell,
+                idCell,
+                totalCell,
+                dateCell,
+                statusCell,
+                actionsCell
+            );
+
+            tbody.appendChild(row);
+        });
+    }
+
+    // ================= PURCHASE ORDER MODAL =================
+
+    function buildPurchaseOrderForm() {
+        const form = document.getElementById('poForm');
+
+        if (!form) {
+            showToast(
+                'Missing form',
+                'The poForm element was not found in your HTML.'
+            );
+            return null;
+        }
+
+        form.innerHTML = `
+            <div class="form-group">
+                <label for="poSupplier">Supplier</label>
+                <select id="poSupplier" required>
+                    <option value="">Select supplier</option>
+                </select>
+            </div>
+
+            <div class="form-group">
+                <label for="poExpectedDate">Expected delivery date</label>
+                <input type="date" id="poExpectedDate" required>
+            </div>
+
+            <div class="form-group">
+                <label>Order items</label>
+                <div id="poItemsContainer"></div>
+
+                <button
+                    type="button"
+                    id="addPoItemBtn"
+                    class="btn-secondary"
+                    style="margin-top:10px;"
+                >
+                    + Add item
+                </button>
+            </div>
+
+            <div class="form-group">
+                <label for="poNotes">Notes</label>
+                <textarea
+                    id="poNotes"
+                    rows="3"
+                    placeholder="Optional notes"
+                ></textarea>
+            </div>
+
+            <div style="margin:15px 0;font-weight:bold;">
+                Total: <span id="poTotal">₱0.00</span>
+            </div>
+
+            <button type="submit" class="btn-primary">
+                Save Purchase Order
+            </button>
+        `;
+
+        const supplierSelect = document.getElementById('poSupplier');
+
+        const activeSuppliers = suppliersData.filter(
+            supplier => supplier.status !== 'Inactive'
+        );
+
+        activeSuppliers.forEach(supplier => {
+            const option = document.createElement('option');
+            option.value = supplier.id;
+            option.textContent = supplier.name || 'Unnamed supplier';
+            supplierSelect.appendChild(option);
+        });
+
+        const container = document.getElementById('poItemsContainer');
+
+        function updatePurchaseTotal() {
+            let total = 0;
+
+            container.querySelectorAll('.po-item-row').forEach(row => {
+                const quantity = Number(
+                    row.querySelector('.po-quantity')?.value
+                ) || 0;
+
+                const cost = Number(
+                    row.querySelector('.po-cost')?.value
+                ) || 0;
+
+                total += quantity * cost;
+            });
+
+            const totalElement = document.getElementById('poTotal');
+
+            if (totalElement) {
+                totalElement.textContent = formatCurrency(total);
+            }
+        }
+
+        function addPurchaseItem() {
+            const row = document.createElement('div');
+            row.className = 'po-item-row';
+
+            row.style.cssText =
+                'display:grid;grid-template-columns:2fr 1fr 1fr auto;gap:8px;margin-bottom:10px;align-items:center;';
+
+            const itemSelect = document.createElement('select');
+            itemSelect.className = 'po-inventory';
+            itemSelect.required = true;
+
+            const defaultOption = document.createElement('option');
+            defaultOption.value = '';
+            defaultOption.textContent = 'Select ingredient';
+            itemSelect.appendChild(defaultOption);
+
+            inventoryData.forEach(item => {
+                const option = document.createElement('option');
+                option.value = item.id;
+                option.textContent = `${item.name} (${item.unit || ''})`;
+                itemSelect.appendChild(option);
+            });
+
+            const quantityInput = document.createElement('input');
+            quantityInput.type = 'number';
+            quantityInput.className = 'po-quantity';
+            quantityInput.placeholder = 'Quantity';
+            quantityInput.min = '0.01';
+            quantityInput.step = 'any';
+            quantityInput.required = true;
+
+            const costInput = document.createElement('input');
+            costInput.type = 'number';
+            costInput.className = 'po-cost';
+            costInput.placeholder = 'Unit cost';
+            costInput.min = '0';
+            costInput.step = '0.01';
+            costInput.required = true;
+
+            const removeButton = document.createElement('button');
+            removeButton.type = 'button';
+            removeButton.className = 'btn-secondary';
+            removeButton.textContent = 'X';
+            removeButton.style.cssText = 'color:red;padding:5px 10px;';
+
+            quantityInput.addEventListener('input', updatePurchaseTotal);
+            costInput.addEventListener('input', updatePurchaseTotal);
+
+            removeButton.addEventListener('click', () => {
+                row.remove();
+                updatePurchaseTotal();
+            });
+
+            row.append(
+                itemSelect,
+                quantityInput,
+                costInput,
+                removeButton
+            );
+
+            container.appendChild(row);
+        }
+
+        document.getElementById('addPoItemBtn')
+            .addEventListener('click', addPurchaseItem);
+
+        addPurchaseItem();
+
+        return form;
+    }
+
+    window.openPurchaseModal = function() {
+        const modal = document.getElementById('poModal');
+
+        if (!modal) {
+            showToast(
+                'Missing modal',
+                'The poModal element was not found in your HTML.'
+            );
+            return;
+        }
+
+        const form = buildPurchaseOrderForm();
+
+        if (!form) return;
+
+        modal.classList.add('active');
+
+        form.onsubmit = window.savePurchaseOrder;
+    };
+
+    // ================= SAVE PURCHASE ORDER =================
+
+    window.savePurchaseOrder = async function(event) {
+        event.preventDefault();
+
+        const supplierId = document.getElementById('poSupplier').value;
+        const expectedDate = document.getElementById('poExpectedDate').value;
+        const notes = document.getElementById('poNotes').value.trim();
+
+        const supplier = suppliersData.find(
+            item => item.id === supplierId
+        );
+
+        if (!supplier) {
+            showToast('Invalid supplier', 'Please select a valid supplier.');
+            return;
+        }
+
+        if (!expectedDate) {
+            showToast('Missing date', 'Please enter the expected delivery date.');
+            return;
+        }
+
+        const rows = Array.from(
+            document.querySelectorAll('#poItemsContainer .po-item-row')
+        );
+
+        if (!rows.length) {
+            showToast('No items', 'Please add at least one ingredient.');
+            return;
+        }
+
+        const items = [];
+
+        for (const row of rows) {
+            const inventoryId = row.querySelector('.po-inventory').value;
+            const quantity = Number(row.querySelector('.po-quantity').value);
+            const unitCost = Number(row.querySelector('.po-cost').value);
+
+            const inventoryItem = inventoryData.find(
+                item => item.id === inventoryId
+            );
+
+            if (
+                !inventoryItem ||
+                !Number.isFinite(quantity) ||
+                !Number.isFinite(unitCost) ||
+                quantity <= 0 ||
+                unitCost < 0
+            ) {
+                showToast(
+                    'Invalid item',
+                    'Please check all ingredient quantities and unit costs.'
+                );
+                return;
+            }
+
+            items.push({
+                inventoryId,
+                name: inventoryItem.name,
+                unit: inventoryItem.unit || '',
+                quantity,
+                unitCost,
+                lineTotal: quantity * unitCost
+            });
+        }
+
+        const total = items.reduce(
+            (sum, item) => sum + item.lineTotal,
+            0
+        );
+
+        const user = auth.currentUser;
+
+        const purchaseOrderData = {
+            supplierId,
+            supplierName: supplier.name,
+            items,
+            total,
+            expectedDate,
+            notes,
+            status: 'Pending',
+            createdAt: new Date(),
+            createdBy: user ? user.uid : null
+        };
+
+        try {
+            await addDoc(
+                collection(db, 'purchaseOrders'),
+                purchaseOrderData
+            );
+
+            window.closeModal('poModal');
+
+            showToast(
+                'Purchase Order saved',
+                'Purchase order created successfully.'
+            );
+
+        } catch (error) {
+            console.error('Error saving purchase order:', error);
+
+            showToast(
+                'Save failed',
+                'Unable to save purchase order. Check Firebase Rules.'
+            );
+        }
+    };
+
+    // ================= VIEW PURCHASE ORDER =================
+
+    window.viewPurchaseOrder = function(id) {
+        const po = purchaseOrdersData.find(item => item.id === id);
+
+        if (!po) {
+            showToast('Not found', 'Purchase order could not be found.');
+            return;
+        }
+
+        const itemDetails = Array.isArray(po.items)
+            ? po.items.map(item =>
+                `${item.name} - ${item.quantity} ${item.unit || ''} x ${formatCurrency(item.unitCost)} = ${formatCurrency(item.lineTotal)}`
+            ).join('\n')
+            : 'No items';
+
+        const details = [
+            `Purchase Order: ${po.id}`,
+            `Supplier: ${po.supplierName || 'N/A'}`,
+            `Expected Date: ${po.expectedDate || 'N/A'}`,
+            `Status: ${po.status || 'Pending'}`,
+            '',
+            'ITEMS:',
+            itemDetails,
+            '',
+            `TOTAL: ${formatCurrency(po.total)}`,
+            '',
+            `Notes: ${po.notes || 'None'}`
+        ].join('\n');
+
+        alert(details);
+    };
+
+    // ================= RECEIVE PURCHASE ORDER =================
+
+    window.receivePurchaseOrder = async function(id) {
+        const confirmed = window.confirm(
+            'Receive this purchase order? The quantities will be added to Inventory.'
+        );
+
+        if (!confirmed) return;
+
+        const poRef = doc(db, 'purchaseOrders', id);
+
+        try {
+            await runTransaction(db, async transaction => {
+                const poSnapshot = await transaction.get(poRef);
+
+                if (!poSnapshot.exists()) {
+                    throw new Error('Purchase order not found.');
+                }
+
+                const po = poSnapshot.data();
+
+                if (po.status !== 'Pending') {
+                    throw new Error('This purchase order is no longer pending.');
+                }
+
+                if (!Array.isArray(po.items) || !po.items.length) {
+                    throw new Error('Purchase order has no items.');
+                }
+
+                const inventoryRefs = po.items.map(item => {
+                    if (!item.inventoryId) {
+                        throw new Error('An item has no inventory ID.');
+                    }
+
+                    return doc(db, 'inventory', item.inventoryId);
+                });
+
+                // Read all inventory documents before writing.
+                const inventorySnapshots = [];
+
+                for (const inventoryRef of inventoryRefs) {
+                    inventorySnapshots.push(
+                        await transaction.get(inventoryRef)
+                    );
+                }
+
+                const updates = [];
+
+                for (let index = 0; index < po.items.length; index++) {
+                    const item = po.items[index];
+                    const inventorySnapshot = inventorySnapshots[index];
+
+                    if (!inventorySnapshot.exists()) {
+                        throw new Error(
+                            `Inventory item "${item.name}" no longer exists.`
+                        );
+                    }
+
+                    const quantity = Number(item.quantity);
+
+                    if (!Number.isFinite(quantity) || quantity <= 0) {
+                        throw new Error(
+                            `Invalid quantity for "${item.name}".`
+                        );
+                    }
+
+                    const currentQty = Number(
+                        inventorySnapshot.data().qty
+                    ) || 0;
+
+                    updates.push({
+                        ref: inventoryRefs[index],
+                        newQty: currentQty + quantity
+                    });
+                }
+
+                updates.forEach(update => {
+                    transaction.update(update.ref, {
+                        qty: update.newQty,
+                        updatedAt: new Date()
+                    });
+                });
+
+                transaction.update(poRef, {
+                    status: 'Received',
+                    receivedAt: new Date(),
+                    receivedBy: auth.currentUser
+                        ? auth.currentUser.uid
+                        : null
+                });
+            });
+
+            showToast(
+                'Purchase Order received',
+                'Inventory quantities have been updated successfully.'
+            );
+
+        } catch (error) {
+            console.error('Error receiving purchase order:', error);
+
+            showToast(
+                'Receive failed',
+                error.message || 'Unable to receive purchase order. Check Firebase Rules.'
+            );
+        }
+    };
+
+    // ================= CANCEL PURCHASE ORDER =================
+
+    window.cancelPurchaseOrder = async function(id) {
+        const confirmed = window.confirm(
+            'Are you sure you want to cancel this purchase order?'
+        );
+
+        if (!confirmed) return;
+
+        const poRef = doc(db, 'purchaseOrders', id);
+
+        try {
+            await runTransaction(db, async transaction => {
+                const poSnapshot = await transaction.get(poRef);
+
+                if (!poSnapshot.exists()) {
+                    throw new Error('Purchase order not found.');
+                }
+
+                const po = poSnapshot.data();
+
+                if (po.status !== 'Pending') {
+                    throw new Error(
+                        'Only pending purchase orders can be cancelled.'
+                    );
+                }
+
+                transaction.update(poRef, {
+                    status: 'Cancelled',
+                    cancelledAt: new Date(),
+                    cancelledBy: auth.currentUser
+                        ? auth.currentUser.uid
+                        : null
+                });
+            });
+
+            showToast(
+                'Purchase Order cancelled',
+                'Purchase order was cancelled successfully.'
+            );
+
+        } catch (error) {
+            console.error('Error cancelling purchase order:', error);
+
+            showToast(
+                'Cancel failed',
+                error.message || 'Unable to cancel purchase order. Check Firebase Rules.'
+            );
+        }
+    };
+
+    // ================= USER MANAGEMENT PLACEHOLDER =================
+
+    renderEmptyTable(
+        'usersTableBody',
+        5,
+        'User management is not yet connected.'
+    );
+
     window.openUserModal = () =>
-        showToast('Coming soon', 'User management will be connected next.');
-
-    window.openPurchaseModal = () =>
-        showToast('Coming soon', 'Purchase orders will be connected next.');
+        showToast(
+            'Coming soon',
+            'User management will be connected next.'
+        );
 
     // ================= HEADER BUTTONS =================
 
@@ -1337,25 +1982,37 @@ document.addEventListener('DOMContentLoaded', () => {
         '#products .slide-header .btn-primary'
     );
 
-    productAddButton?.addEventListener('click', window.openProductModal);
+    productAddButton?.addEventListener(
+        'click',
+        window.openProductModal
+    );
 
     const supplierAddButton = document.querySelector(
         '#suppliers .slide-header .btn-primary'
     );
 
-    supplierAddButton?.addEventListener('click', window.openSupplierModal);
+    supplierAddButton?.addEventListener(
+        'click',
+        window.openSupplierModal
+    );
 
     const purchaseAddButton = document.querySelector(
         '#purchases .slide-header .btn-primary'
     );
 
-    purchaseAddButton?.addEventListener('click', window.openPurchaseModal);
+    purchaseAddButton?.addEventListener(
+        'click',
+        window.openPurchaseModal
+    );
 
     const userAddButton = document.querySelector(
         '#users .slide-header .btn-primary'
     );
 
-    userAddButton?.addEventListener('click', window.openUserModal);
+    userAddButton?.addEventListener(
+        'click',
+        window.openUserModal
+    );
 
     // ================= DASHBOARD BUTTONS =================
 
@@ -1390,11 +2047,18 @@ document.addEventListener('DOMContentLoaded', () => {
     window.signOut = async function() {
         try {
             await firebaseSignOut(auth);
+
             localStorage.removeItem('userRole');
+
             window.location.href = 'login.html';
+
         } catch (error) {
             console.error('Sign out error:', error);
-            showToast('Sign out failed', 'Please try again.');
+
+            showToast(
+                'Sign out failed',
+                'Please try again.'
+            );
         }
     };
 
@@ -1414,6 +2078,7 @@ document.addEventListener('DOMContentLoaded', () => {
         listenToSales();
         listenToInventory();
         listenToSuppliers();
+        listenToPurchaseOrders();
     });
 
 });
