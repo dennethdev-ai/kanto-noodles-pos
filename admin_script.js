@@ -45,10 +45,12 @@ document.addEventListener('DOMContentLoaded', () => {
     let productsData = [];
     let salesData = [];
     let inventoryData = [];
+    let suppliersData = [];
     let filteredReportSales = [];
 
     let currentProductId = null;
     let currentInventoryId = null;
+    let currentSupplierId = null;
 
     // ================= HELPERS =================
 
@@ -1079,6 +1081,231 @@ document.addEventListener('DOMContentLoaded', () => {
         exportReportButton.addEventListener('click', exportSalesCSV);
     }
 
+    // ================= FIREBASE SUPPLIERS =================
+
+    function renderSuppliers() {
+        const tbody = document.getElementById('suppliersTableBody');
+        if (!tbody) return;
+
+        tbody.innerHTML = '';
+
+        if (!suppliersData.length) {
+            renderEmptyTable('suppliersTableBody', 6, 'No suppliers found. Click "+ Add supplier" to create one.');
+            return;
+        }
+
+        suppliersData.forEach(supplier => {
+            const row = document.createElement('tr');
+
+            const nameCell = document.createElement('td');
+            const strong = document.createElement('strong');
+            strong.textContent = supplier.name || '';
+            nameCell.appendChild(strong);
+
+            const contactCell = document.createElement('td');
+            contactCell.textContent = supplier.contact || '';
+
+            const emailCell = document.createElement('td');
+            emailCell.textContent = supplier.email || '';
+
+            const phoneCell = document.createElement('td');
+            phoneCell.textContent = supplier.phone || '';
+
+            const statusCell = document.createElement('td');
+            const statusBadge = document.createElement('span');
+            const isActive = supplier.status !== 'Inactive';
+            statusBadge.className = `badge ${isActive ? 'success' : 'danger'}`;
+            statusBadge.textContent = isActive ? 'Active' : 'Inactive';
+            statusCell.appendChild(statusBadge);
+
+            const actionsCell = document.createElement('td');
+
+            const editButton = document.createElement('button');
+            editButton.type = 'button';
+            editButton.className = 'btn-secondary';
+            editButton.style.cssText = 'padding:5px 10px;font-size:11px;';
+            editButton.textContent = 'Edit';
+            editButton.addEventListener('click', () => window.editSupplier(supplier.id));
+
+            const statusButton = document.createElement('button');
+            statusButton.type = 'button';
+            statusButton.className = 'btn-secondary';
+            statusButton.style.cssText = 'padding:5px 10px;font-size:11px;margin-left:5px;';
+            statusButton.textContent = isActive ? 'Deactivate' : 'Activate';
+            statusButton.addEventListener('click', () => window.toggleSupplierStatus(supplier.id));
+
+            const deleteButton = document.createElement('button');
+            deleteButton.type = 'button';
+            deleteButton.className = 'btn-secondary';
+            deleteButton.style.cssText = 'padding:5px 10px;font-size:11px;color:red;margin-left:5px;';
+            deleteButton.textContent = 'Delete';
+            deleteButton.addEventListener('click', () => window.deleteSupplier(supplier.id));
+
+            actionsCell.append(editButton, statusButton, deleteButton);
+            row.append(nameCell, contactCell, emailCell, phoneCell, statusCell, actionsCell);
+            tbody.appendChild(row);
+        });
+    }
+
+    function listenToSuppliers() {
+        onSnapshot(
+            collection(db, 'suppliers'),
+            snapshot => {
+                suppliersData = snapshot.docs.map(supplierDoc => ({
+                    id: supplierDoc.id,
+                    ...supplierDoc.data()
+                }));
+
+                suppliersData.sort((a, b) =>
+                    String(a.name || '').localeCompare(String(b.name || ''))
+                );
+
+                console.log('Suppliers loaded:', suppliersData.length);
+                renderSuppliers();
+            },
+            error => {
+                console.error('Suppliers listener error:', error);
+                showToast('Suppliers error', 'Unable to load suppliers. Check Firebase Rules.');
+            }
+        );
+    }
+
+    window.openSupplierModal = function() {
+        currentSupplierId = null;
+
+        const form = document.getElementById('supplierForm');
+        if (form) form.reset();
+
+        const title = document.getElementById('supplierModalTitle');
+        if (title) title.textContent = 'Add supplier';
+
+        const phoneError = document.getElementById('phoneError');
+        if (phoneError) phoneError.style.display = 'none';
+
+        document.getElementById('supplierModal')?.classList.add('active');
+    };
+
+    window.editSupplier = function(id) {
+        const supplier = suppliersData.find(item => item.id === id);
+
+        if (!supplier) {
+            showToast('Error', 'Supplier not found.');
+            return;
+        }
+
+        currentSupplierId = id;
+
+        document.getElementById('supName').value = supplier.name || '';
+        document.getElementById('supContact').value = supplier.contact || '';
+        document.getElementById('supPhone').value = supplier.phone || '';
+        document.getElementById('supEmail').value = supplier.email || '';
+
+        const title = document.getElementById('supplierModalTitle');
+        if (title) title.textContent = 'Edit supplier';
+
+        const phoneError = document.getElementById('phoneError');
+        if (phoneError) phoneError.style.display = 'none';
+
+        document.getElementById('supplierModal')?.classList.add('active');
+    };
+
+    window.saveSupplier = async function(event) {
+        event.preventDefault();
+
+        const name = document.getElementById('supName').value.trim();
+        const contact = document.getElementById('supContact').value.trim();
+        const phone = document.getElementById('supPhone').value.trim();
+        const email = document.getElementById('supEmail').value.trim().toLowerCase();
+        const phoneError = document.getElementById('phoneError');
+
+        const validPhone = /^09\d{9}$/.test(phone);
+        if (phoneError) phoneError.style.display = validPhone ? 'none' : 'block';
+
+        if (!name || !contact || !email || !validPhone) {
+            showToast('Invalid details', 'Please complete all fields and enter a valid 11-digit mobile number (09XXXXXXXXX).');
+            return;
+        }
+
+        const duplicateEmail = suppliersData.find(supplier =>
+            String(supplier.email || '').toLowerCase() === email &&
+            supplier.id !== currentSupplierId
+        );
+
+        if (duplicateEmail) {
+            showToast('Duplicate email', 'This email address is already assigned to another supplier.');
+            return;
+        }
+
+        const supplierData = {
+            name,
+            contact,
+            phone,
+            email,
+            status: currentSupplierId
+                ? (suppliersData.find(item => item.id === currentSupplierId)?.status || 'Active')
+                : 'Active',
+            updatedAt: new Date()
+        };
+
+        try {
+            if (currentSupplierId) {
+                await updateDoc(doc(db, 'suppliers', currentSupplierId), supplierData);
+                showToast('Supplier updated', 'Supplier details saved successfully.');
+            } else {
+                supplierData.createdAt = new Date();
+                await addDoc(collection(db, 'suppliers'), supplierData);
+                showToast('Supplier added', 'Supplier saved successfully.');
+            }
+
+            currentSupplierId = null;
+            window.closeModal('supplierModal');
+            document.getElementById('supplierForm').reset();
+            if (phoneError) phoneError.style.display = 'none';
+        } catch (error) {
+            console.error('Error saving supplier:', error);
+            showToast('Save failed', 'Unable to save supplier. Check Firebase Rules and try again.');
+        }
+    };
+
+    window.toggleSupplierStatus = async function(id) {
+        const supplier = suppliersData.find(item => item.id === id);
+        if (!supplier) return;
+
+        const nextStatus = supplier.status === 'Inactive' ? 'Active' : 'Inactive';
+
+        try {
+            await updateDoc(doc(db, 'suppliers', id), {
+                status: nextStatus,
+                updatedAt: new Date()
+            });
+            showToast('Supplier status updated', `${supplier.name} is now ${nextStatus.toLowerCase()}.`);
+        } catch (error) {
+            console.error('Error updating supplier status:', error);
+            showToast('Update failed', 'Unable to change supplier status. Check Firebase Rules.');
+        }
+    };
+
+    window.deleteSupplier = async function(id) {
+        const supplier = suppliersData.find(item => item.id === id);
+        if (!supplier) return;
+
+        const confirmed = window.confirm(
+            `Delete supplier "${supplier.name}"? This action cannot be undone.`
+        );
+        if (!confirmed) return;
+
+        try {
+            await deleteDoc(doc(db, 'suppliers', id));
+            showToast('Supplier deleted', 'Supplier was removed successfully.');
+        } catch (error) {
+            console.error('Error deleting supplier:', error);
+            showToast('Delete failed', 'Unable to delete supplier. Check Firebase Rules.');
+        }
+    };
+
+    document.getElementById('supplierForm')
+        ?.addEventListener('submit', window.saveSupplier);
+
     // ================= OTHER MODULES =================
 
     function renderEmptyTable(tableId, colspan, message) {
@@ -1095,13 +1322,9 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     renderEmptyTable('purchasesTableBody', 6, 'No purchase orders yet.');
-    renderEmptyTable('suppliersTableBody', 6, 'Supplier management is not yet connected.');
     renderEmptyTable('usersTableBody', 5, 'User management is not yet connected.');
 
     // These modules will be connected to Firebase in a later stage.
-    window.openSupplierModal = () =>
-        showToast('Coming soon', 'Supplier management will be connected next.');
-
     window.openUserModal = () =>
         showToast('Coming soon', 'User management will be connected next.');
 
@@ -1190,6 +1413,7 @@ document.addEventListener('DOMContentLoaded', () => {
         fetchProducts();
         listenToSales();
         listenToInventory();
+        listenToSuppliers();
     });
 
 });
