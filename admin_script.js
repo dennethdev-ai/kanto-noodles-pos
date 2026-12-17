@@ -1377,104 +1377,112 @@ document.addEventListener('DOMContentLoaded', () => {
 
     // ================= RENDER PURCHASE ORDERS =================
 
-    function renderPurchaseOrders() {
-        const tbody = document.getElementById('purchasesTableBody');
+    
+function renderPurchaseOrders() {
+    const tbody = document.getElementById('purchasesTableBody');
 
-        if (!tbody) return;
+    if (!tbody) return;
 
-        tbody.innerHTML = '';
+    tbody.innerHTML = '';
 
-        if (!purchaseOrdersData.length) {
-            renderEmptyTable(
-                'purchasesTableBody',
-                6,
-                'No purchase orders yet.'
-            );
-            return;
-        }
+    if (!purchaseOrdersData.length) {
+        renderEmptyTable(
+            'purchasesTableBody',
+            6,
+            'No purchase orders yet.'
+        );
+        return;
+    }
 
-        purchaseOrdersData.forEach(po => {
-            const row = document.createElement('tr');
+    purchaseOrdersData.forEach(po => {
+        const row = document.createElement('tr');
 
-            const supplierCell = document.createElement('td');
-            supplierCell.textContent = po.supplierName || 'Unknown supplier';
+        // PO ID
+        const idCell = document.createElement('td');
+        idCell.textContent = po.id;
 
-            const idCell = document.createElement('td');
-            idCell.textContent = po.id;
+        // Supplier
+        const supplierCell = document.createElement('td');
+        supplierCell.textContent = po.supplierName || 'Unknown supplier';
 
-            const totalCell = document.createElement('td');
-            totalCell.textContent = formatCurrency(po.total);
+        // Amount
+        const totalCell = document.createElement('td');
+        totalCell.textContent = formatCurrency(po.total);
 
-            const dateCell = document.createElement('td');
-            dateCell.textContent = po.expectedDate || 'N/A';
+        // Status
+        const statusCell = document.createElement('td');
+        const badge = document.createElement('span');
 
-            const statusCell = document.createElement('td');
-            const badge = document.createElement('span');
+        const status = po.status || 'Pending';
 
-            const status = po.status || 'Pending';
+        badge.className =
+            status === 'Received'
+                ? 'badge success'
+                : status === 'Cancelled'
+                    ? 'badge danger'
+                    : 'badge warning';
 
-            badge.className =
-                status === 'Received'
-                    ? 'badge success'
-                    : status === 'Cancelled'
-                        ? 'badge danger'
-                        : 'badge warning';
+        badge.textContent = status;
+        statusCell.appendChild(badge);
 
-            badge.textContent = status;
-            statusCell.appendChild(badge);
+        // Date
+        const dateCell = document.createElement('td');
+        dateCell.textContent = po.expectedDate || 'N/A';
 
-            const actionsCell = document.createElement('td');
+        // Actions
+        const actionsCell = document.createElement('td');
 
-            const viewButton = document.createElement('button');
-            viewButton.type = 'button';
-            viewButton.className = 'btn-secondary';
-            viewButton.style.cssText = 'padding:5px 10px;font-size:11px;';
-            viewButton.textContent = 'View';
+        const viewButton = document.createElement('button');
+        viewButton.type = 'button';
+        viewButton.className = 'btn-secondary';
+        viewButton.style.cssText = 'padding:5px 10px;font-size:11px;';
+        viewButton.textContent = 'View';
 
-            viewButton.addEventListener('click', () => {
-                window.viewPurchaseOrder(po.id);
+        viewButton.addEventListener('click', () => {
+            window.viewPurchaseOrder(po.id);
+        });
+
+        actionsCell.appendChild(viewButton);
+
+        if (status === 'Pending') {
+            const receiveButton = document.createElement('button');
+            receiveButton.type = 'button';
+            receiveButton.className = 'btn-secondary';
+            receiveButton.style.cssText =
+                'padding:5px 10px;font-size:11px;margin-left:5px;color:green;';
+            receiveButton.textContent = 'Receive';
+
+            receiveButton.addEventListener('click', () => {
+                window.receivePurchaseOrder(po.id);
             });
 
-            actionsCell.appendChild(viewButton);
+            const cancelButton = document.createElement('button');
+            cancelButton.type = 'button';
+            cancelButton.className = 'btn-secondary';
+            cancelButton.style.cssText =
+                'padding:5px 10px;font-size:11px;margin-left:5px;color:red;';
+            cancelButton.textContent = 'Cancel';
 
-            if (status === 'Pending') {
-                const receiveButton = document.createElement('button');
-                receiveButton.type = 'button';
-                receiveButton.className = 'btn-secondary';
-                receiveButton.style.cssText =
-                    'padding:5px 10px;font-size:11px;margin-left:5px;color:green;';
-                receiveButton.textContent = 'Receive';
+            cancelButton.addEventListener('click', () => {
+                window.cancelPurchaseOrder(po.id);
+            });
 
-                receiveButton.addEventListener('click', () => {
-                    window.receivePurchaseOrder(po.id);
-                });
+            actionsCell.append(receiveButton, cancelButton);
+        }
 
-                const cancelButton = document.createElement('button');
-                cancelButton.type = 'button';
-                cancelButton.className = 'btn-secondary';
-                cancelButton.style.cssText =
-                    'padding:5px 10px;font-size:11px;margin-left:5px;color:red;';
-                cancelButton.textContent = 'Cancel';
+        row.append(
+            idCell,
+            supplierCell,
+            totalCell,
+            statusCell,
+            dateCell,
+            actionsCell
+        );
 
-                cancelButton.addEventListener('click', () => {
-                    window.cancelPurchaseOrder(po.id);
-                });
+        tbody.appendChild(row);
+    });
+}
 
-                actionsCell.append(receiveButton, cancelButton);
-            }
-
-            row.append(
-                supplierCell,
-                idCell,
-                totalCell,
-                dateCell,
-                statusCell,
-                actionsCell
-            );
-
-            tbody.appendChild(row);
-        });
-    }
 
     // ================= PURCHASE ORDER MODAL =================
 
