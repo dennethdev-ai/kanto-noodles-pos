@@ -1381,6 +1381,7 @@ function listenToPurchaseOrders() {
 
     
 
+
 function renderPurchaseOrders() {
     const tbody = document.getElementById('purchasesTableBody');
 
@@ -1441,24 +1442,28 @@ function renderPurchaseOrders() {
         // Actions
         const actionsCell = document.createElement('td');
 
+        const actionsWrapper = document.createElement('div');
+        actionsWrapper.className = 'po-actions';
+
+        // View Button
         const viewButton = document.createElement('button');
         viewButton.type = 'button';
-        viewButton.className = 'btn-secondary';
-        viewButton.style.cssText = 'padding:5px 10px;font-size:11px;';
+        viewButton.className = 'btn-secondary po-action-btn';
         viewButton.textContent = 'View';
 
         viewButton.addEventListener('click', () => {
             window.viewPurchaseOrder(po.id);
         });
 
-        actionsCell.appendChild(viewButton);
+        actionsWrapper.appendChild(viewButton);
 
+        // Pending Actions
         if (status === 'Pending') {
+
             const receiveButton = document.createElement('button');
             receiveButton.type = 'button';
-            receiveButton.className = 'btn-secondary';
-            receiveButton.style.cssText =
-                'padding:5px 10px;font-size:11px;margin-left:5px;color:green;';
+            receiveButton.className =
+                'btn-secondary po-action-btn po-receive-btn';
             receiveButton.textContent = 'Receive';
 
             receiveButton.addEventListener('click', () => {
@@ -1467,17 +1472,21 @@ function renderPurchaseOrders() {
 
             const cancelButton = document.createElement('button');
             cancelButton.type = 'button';
-            cancelButton.className = 'btn-secondary';
-            cancelButton.style.cssText =
-                'padding:5px 10px;font-size:11px;margin-left:5px;color:red;';
+            cancelButton.className =
+                'btn-secondary po-action-btn po-cancel-btn';
             cancelButton.textContent = 'Cancel';
 
             cancelButton.addEventListener('click', () => {
                 window.cancelPurchaseOrder(po.id);
             });
 
-            actionsCell.append(receiveButton, cancelButton);
+            actionsWrapper.append(
+                receiveButton,
+                cancelButton
+            );
         }
+
+        actionsCell.appendChild(actionsWrapper);
 
         row.append(
             idCell,
@@ -1491,7 +1500,6 @@ function renderPurchaseOrders() {
         tbody.appendChild(row);
     });
 }
-
 
     // ================= PURCHASE ORDER MODAL =================
 
