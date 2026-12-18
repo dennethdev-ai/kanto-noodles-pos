@@ -1458,8 +1458,8 @@ function renderPurchaseOrders() {
         actionsWrapper.appendChild(viewButton);
 
         // Pending Actions
+        
         if (status === 'Pending') {
-
             const receiveButton = document.createElement('button');
             receiveButton.type = 'button';
             receiveButton.className =
@@ -1469,6 +1469,8 @@ function renderPurchaseOrders() {
             receiveButton.addEventListener('click', () => {
                 window.receivePurchaseOrder(po.id);
             });
+
+            receiveSlot.appendChild(receiveButton);
 
             const cancelButton = document.createElement('button');
             cancelButton.type = 'button';
@@ -1480,26 +1482,23 @@ function renderPurchaseOrders() {
                 window.cancelPurchaseOrder(po.id);
             });
 
-            actionsWrapper.append(
-                receiveButton,
-                cancelButton
-            );
+            cancelSlot.appendChild(cancelButton);
+
+        } else if (status === 'Received') {
+            const receivedBadge = document.createElement('span');
+            receivedBadge.className = 'badge success';
+            receivedBadge.textContent = 'Received';
+
+            receiveSlot.appendChild(receivedBadge);
+
+        } else if (status === 'Cancelled') {
+            const cancelledBadge = document.createElement('span');
+            cancelledBadge.className = 'badge danger';
+            cancelledBadge.textContent = 'Cancelled';
+
+            cancelSlot.appendChild(cancelledBadge);
         }
 
-        actionsCell.appendChild(actionsWrapper);
-
-        row.append(
-            idCell,
-            supplierCell,
-            totalCell,
-            statusCell,
-            dateCell,
-            actionsCell
-        );
-
-        tbody.appendChild(row);
-    });
-}
 
     // ================= PURCHASE ORDER MODAL =================
 
